@@ -947,7 +947,7 @@ function buildScene() {
   group = new THREE.Group(); scene.add(group);
   // Sàn
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(L, W), new THREE.MeshLambertMaterial({ color: 0xb9a58a }));
-  floor.rotation.x = -Math.PI / 2; floor.position.set(L / 2, 0, W / 2); group.add(floor);
+  floor.rotation.x = -Math.PI / 2; floor.position.set(L / 2, 0, W / 2); floor.name = 'floor'; group.add(floor);
   // Nền phẳng (không kẻ caro) bao quanh container
   const gs = Math.ceil(Math.max(L, W)) * 2;
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(gs, gs), new THREE.MeshBasicMaterial({ color: 0xd3d9e2 }));
@@ -960,7 +960,7 @@ function buildScene() {
   shell.add(back, s1);
   const frame = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(L, H, W)), new THREE.LineBasicMaterial({ color: 0x14243a }));
   frame.position.set(L / 2, H / 2, W / 2); shell.add(frame);
-  const door = textSprite('CỬA ▶', 0.3, '#14243a'); door.position.set(L + 0.5, H / 2, W / 2); shell.add(door);
+  const door = textSprite('CỬA ▶', 0.3, '#14243a'); door.position.set(L + 0.5, H / 2, W / 2); door.name = 'door'; shell.add(door);
   shell.visible = $('#vWalls').checked;
   group.add(shell);
   // Gù container (2 góc trên phía trong) + thanh ngang trên khung cửa
@@ -1114,6 +1114,7 @@ function stepViews(i, curSet, beforeSet) {
     for (const n of ['cog', 'cogline']) { const o = group?.getObjectByName(n); if (o) o.visible = false; }
     group?.children.forEach(o => { if (o.type === 'GridHelper' || o instanceof THREE.GridHelper) o.visible = false; });
     boxMeshes.forEach(m => { m.userData0 = m.material.color.getHex(); });
+    pdfDeco();
   }
   boxMeshes.forEach(m => {
     const b = m.userData;
@@ -1122,7 +1123,43 @@ function stepViews(i, curSet, beforeSet) {
     else if (beforeSet.has(b)) { m.visible = true; m.material.color.setHex(0xd2d4d8); }
     else m.visible = false;
   });
+  // tên kiện in to trên nhóm kiện đang xét (như báo cáo PackVol)
+  group.getObjectByName('pvName')?.removeFromParent();
+  const cur = [...curSet];
+  if (cur.length) {
+    const x0 = Math.min(...cur.map(b => b.x)), x1 = Math.max(...cur.map(b => b.x + b.l)), y0 = Math.min(...cur.map(b => b.y)), y1 = Math.max(...cur.map(b => b.y + b.w)), z1 = Math.max(...cur.map(b => b.z + b.h));
+    const it = result.items[cur[0].t];
+    const s = nameSprite(it.name, Math.max(0.45, Math.min(1.1, (x1 - x0) / 1000 / Math.max(4, it.name.length) * 1.8)));
+    s.name = 'pvName'; s.position.set((x0 + x1) / 2000, z1 / 1000 + 0.05, (y0 + y1) / 2000); group.add(s);
+  }
   return { right: snapshotFit({ dir: [0.38, 0.42, 1] }, 700, 360), left: snapshotFit({ dir: [-0.38, 0.42, 1] }, 700, 360) };
+}
+/** Chữ in to (khung canvas co theo độ dài chữ) */
+function nameSprite(text, size) {
+  const cv = document.createElement('canvas'), g = cv.getContext('2d'); g.font = '64px Arial';
+  cv.width = Math.ceil(g.measureText(text).width) + 16; cv.height = 80;
+  g.font = '64px Arial'; g.fillStyle = '#111'; g.textBaseline = 'middle'; g.fillText(text, 8, 42);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false, transparent: true }));
+  s.renderOrder = 20; s.scale.set(size * cv.width / 80, size, 1); return s;
+}
+/** Kiểu hình PackVol cho PDF mẫu chuẩn: sàn + 2 vách xa màu xám nhạt có lưới 1 m, số thước (m) dọc các cạnh, bỏ sàn gỗ / chữ CỬA */
+function pdfDeco() {
+  const C = result.container, L = C.l / 1000, W = C.w / 1000, H = C.h / 1000;
+  for (const n of ['floor', 'door']) { const o = group.getObjectByName(n); if (o) o.visible = false; }
+  const deco = new THREE.Group(); deco.name = 'pvDeco';
+  const plane = new THREE.MeshBasicMaterial({ color: 0xf1f1f1, side: THREE.DoubleSide });
+  const fl = new THREE.Mesh(new THREE.PlaneGeometry(L, W), plane); fl.rotation.x = -Math.PI / 2; fl.position.set(L / 2, -0.002, W / 2); deco.add(fl);
+  const pts = [];
+  for (let x = 1; x < L; x++) pts.push(x, 0, 0, x, 0, W, x, 0, 0, x, H, 0); // sàn + vách dọc phía xa
+  for (let y = 1; y < W; y++) pts.push(0, 0, y, L, 0, y, 0, 0, y, 0, H, y); // sàn + vách đầu
+  for (let z = 1; z < H; z++) pts.push(0, z, 0, L, z, 0, 0, z, 0, 0, z, W); // 2 vách
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  deco.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xbbbbbb })));
+  const tick = (t, x, y, z) => { const s = textSprite(t, 0.32, '#777'); s.position.set(x, y, z); deco.add(s); };
+  for (let x = 0; x <= Math.floor(L); x++) { tick(String(x), x, H + 0.12, 0); tick(String(x), x, -0.12, W + 0.15); }
+  for (let y = 0; y <= Math.floor(W); y++) { tick(String(y), L + 0.15, -0.12, y); tick(String(y), -0.15, H + 0.1, y); }
+  for (let z = 0; z <= Math.floor(H); z++) { tick(String(z), -0.15, z, 0); tick(String(z), L + 0.15, z, 0); }
+  group.add(deco);
 }
 
 /** Chụp hình với khung cố định w×h, căn vừa toàn bộ container (dùng cho PDF) */

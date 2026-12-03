@@ -291,23 +291,24 @@ const STD_CSS = `
 .sp h4{font-size:12px;margin:26px 0 8px}
 .sp .pl th{font-weight:700;border-top:1px solid #111;border-bottom:1px solid #111;padding:4px 6px;font-size:10.5px;text-align:center}
 .sp .pl td{border:1px solid #111;padding:4px 6px;text-align:right;font-size:11px}
-.sp .pl td.c{text-align:left}.sp .pl td.n{text-align:center;width:22px}
+.sp .pl td.c{text-align:left}.sp .pl td.n{text-align:center;width:22px}.sp .pl td.k{width:9px;padding:0}.sp .pl th.k{padding:0}
 .sp .pl .u td{border:none;border-bottom:1px solid #111;text-align:center;font-weight:700;font-size:10px}
-.sp .sw{display:inline-block;width:9px;height:15px;vertical-align:middle;margin:-2px 10px 0 -2px;border:1px solid #555}
 .sp .blks{border:1px solid #111;margin-top:22px}
-.sp .blk{position:relative;height:228px;border-top:1px solid #111;padding:6px 8px;box-sizing:border-box}
+.sp .blk{position:relative;height:198px;border-top:1px solid #111;padding:6px 8px;box-sizing:border-box}
 .sp .blk:first-child{border-top:none}
-.sp .bt{font-size:19px;font-weight:700;margin-top:6px}.sp .bt small{font-size:12px;font-weight:700;margin-right:4px}
+.sp .bt{font-size:19px;font-weight:700;margin-top:8px}.sp .bt small{font-size:12px;font-weight:700;margin-right:4px}
 .sp .bn{font-size:15px;font-weight:700;margin:4px 0 2px}
-.sp .bi{font-size:11.5px;line-height:1.55}
+.sp .bi{font-size:11.5px;line-height:1.6}
 .sp .br{position:absolute;right:8px;top:6px;text-align:right;font-size:10px}
-.sp .bv{position:absolute;top:44px;width:270px;height:170px}
-.sp .bv.r{left:112px}.sp .bv.l{right:8px}
+.sp .bv{position:absolute;top:40px;width:300px;height:152px}
+.sp .bv.r{left:104px}.sp .bv.l{right:8px}
 .sp .bv span{position:absolute;top:-2px;font-style:italic;font-size:9px;color:#333}
 .sp .bv.r span{left:0}.sp .bv.l span{right:0}
 .sp .bv img{position:absolute;inset:10px 0 0 0;width:100%;height:calc(100% - 10px);object-fit:contain}
 .sp .bv.r img{object-position:left center}.sp .bv.l img{object-position:right center}
 .sp .ft{margin-top:auto;display:flex;justify-content:space-between;font-style:italic;font-size:10px;padding:0 6px}
+.sp .ch{background:#f2f2f2;border-bottom:1px solid #111;text-align:right;font-style:italic;font-size:10px;padding:14px 10px 4px;margin:-12px 0 0}
+.sp .ch+.blks{margin-top:0}
 `;
 const fmt2 = (n, d = 2) => Number(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 
@@ -315,11 +316,16 @@ async function exportStdPdf(ctx, opts, progress) {
   const { result: R, project, esc, colorOf, contStats } = ctx;
   const C = R.container;
   const now = new Date();
-  const created = 'Created on ' + now.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  const dateStr = now.toLocaleDateString('vi-VN');
+  // định dạng giống PackVol: "Created on Thu Dec. 3 2026 10:22:01 am", ngày "12/ 3/2026"
+  const p2 = n => String(n).padStart(2, '0'), hr = now.getHours() % 12 || 12;
+  const created = `Created on ${now.toLocaleString('en-US', { weekday: 'short' })} ${now.toLocaleString('en-US', { month: 'short' })}. ${now.getDate()} ${now.getFullYear()} ${hr}:${p2(now.getMinutes())}:${p2(now.getSeconds())} ${now.getHours() < 12 ? 'am' : 'pm'}`;
+  const dateStr = `${String(now.getMonth() + 1).padStart(2, ' ')}/${String(now.getDate()).padStart(2, ' ')}/${now.getFullYear()}`;
   const source = project.name || C.name;
   const pages = [];
   const totalQty = R.items.reduce((s, it) => s + (it.qty || 0), 0);
+  const totalVol = R.items.reduce((s, it) => s + (it.pallet ? 0 : (it.qty || 0) * it.l * it.w * it.h / 1e9), 0); // tổng thể tích mọi kiện cần xếp
+  // mã hướng đặt kiểu PackVol: [01] gốc, [02] xoay ngang, [04]/[08] nằm nghiêng (cạnh rộng thẳng đứng), [16]/[32] dựng đứng (cạnh dài thẳng đứng)
+  const ps = (it, G) => { const { l, w, h } = it; const o = [[l, w, h, '01'], [w, l, h, '02'], [h, l, w, '04'], [l, h, w, '08'], [w, h, l, '16'], [h, w, l, '32']].find(a => a[0] === G.l && a[1] === G.w && a[2] === G.h); return o ? o[3] : '01'; };
 
   for (const i of opts.containers) {
     const c = R.containers[i], s = contStats(c), C = ctx.specOf(c);
@@ -327,21 +333,21 @@ async function exportStdPdf(ctx, opts, progress) {
     const ext = c.boxes.length ? { l: Math.max(...c.boxes.map(b => b.x + b.l)), w: Math.max(...c.boxes.map(b => b.y + b.w)), h: Math.max(...c.boxes.map(b => b.z + b.h)) } : { l: 0, w: 0, h: 0 };
     const types = [...new Set(c.boxes.map(b => b.t))];
     const head = `<div class="cr">${created}</div>
-      <div class="top"><div class="rbox">Project: <span style="font-weight:400">${esc(project.name || '')}</span><br>Report: <span style="font-weight:400">${esc(opts.report || '')}</span><br>Ref: <span style="font-weight:400">${esc(opts.ref || '')}</span>
-        <div class="dt"><span>Date:</span><span>${dateStr}</span></div></div>
+      <div class="top"><div class="rbox">Report: <span style="font-weight:400">${esc(opts.report || '')}</span><br>Ref: <span style="font-weight:400">${esc(opts.ref || '')}</span>
+        <div class="dt"><span>Date:</span><span style="white-space:pre">${dateStr}</span></div></div>
         <div class="logo"><img src="${logoDataUrl()}"><span>Load<b>Planner</b></span></div></div>
       <div class="cn">container: ${esc(C.name)} #${i + 1}</div>`;
     const summary = `${head}
       <table class="kv"><tr><th>cnt volume</th><th>load volume</th><th>lost volume</th><th>vol eff.</th><th>load/total %</th><th>load qty</th><th>wgh eff.</th><th>load weight</th></tr>
       <tr><td>${fmt2(cntVol)} m³</td><td>${fmt2(loadVol)} m³</td><td>${fmt2(cntVol - loadVol)} m³</td><td>${fmt2(loadVol / cntVol * 100)}%</td>
-      <td>${fmt2(totalQty ? s.n / totalQty * 100 : 0)}%</td><td>${s.n} / ${totalQty}</td><td>${C.kg ? fmt2(s.kg / C.kg * 100) + '%' : 'N/A'}</td><td>${fmt2(s.kg)} kg</td></tr></table>
+      <td>${fmt2(totalVol ? loadVol / totalVol * 100 : 0)}%</td><td>${s.n} / ${totalQty}</td><td>${C.kg && s.kg ? fmt2(s.kg / C.kg * 100) + '%' : 'N/A'}</td><td>${fmt2(s.kg)} kg</td></tr></table>
       <table class="dim"><tr><th></th><th>length</th><th>width</th><th>height</th></tr>
       <tr><td>Container dimensions</td><td>${C.l} mm</td><td>${C.w} mm</td><td>${C.h} mm</td></tr>
       <tr><td>Used extensions for load</td><td>${Math.round(ext.l)} mm</td><td>${Math.round(ext.w)} mm</td><td>${Math.round(ext.h)} mm</td></tr></table>
       <h4>Packing list</h4>
-      <table class="pl"><tr><th>#</th><th>code</th><th>length</th><th>width</th><th>height</th><th>qty/tot</th></tr>
-      ${types.map((t, k) => { const it = R.items[t]; return `<tr><td class="n">${k + 1}</td><td class="c"><span class="sw" style="background:${colorOf(t)}"></span>${esc(it.name)}</td><td>${it.l}</td><td>${it.w}</td><td>${it.h}</td><td>${c.boxes.filter(b => b.t === t).length}/${it.qty}</td></tr>`; }).join('')}
-      <tr class="u"><td></td><td></td><td>(mm)</td><td>(mm)</td><td>(mm)</td><td></td></tr></table>`;
+      <table class="pl"><tr><th>#</th><th class="k"></th><th>code</th><th>length</th><th>width</th><th>height</th><th>qty/tot</th></tr>
+      ${types.map((t, k) => { const it = R.items[t]; return `<tr><td class="n">${k + 1}</td><td class="k" style="background:${colorOf(t)}"></td><td class="c">${esc(it.name)}</td><td>${it.l}</td><td>${it.w}</td><td>${it.h}</td><td>${c.boxes.filter(b => b.t === t).length}/${it.qty}</td></tr>`; }).join('')}
+      <tr class="u"><td></td><td></td><td></td><td>(mm)</td><td>(mm)</td><td>(mm)</td><td></td></tr></table>`;
 
     // Bước xếp = nhóm theo loại kiện + hướng đặt, theo thứ tự xuất hiện trong trình tự xếp
     // Chế độ pallet: cả pallet (tấm pallet + hàng trên nó) là 1 lần đưa vào cont → gom theo hướng đặt pallet
@@ -378,26 +384,25 @@ async function exportStdPdf(ctx, opts, progress) {
         await new Promise(r => setTimeout(r, 0));
         continue;
       }
-      const lying = G.h !== it.h ? 'lật nghiêng' : 'đáy chuẩn';
-      const zs = [...new Set(G.boxes.map(b => Math.round(b.z)))].sort((a, b) => a - b);
+      const code = ps(it, G);
       blocks.push(`<div class="blk">
         <div class="bt"><small>[${g + 1}]</small>${esc(it.name)}</div>
         <div class="bn">${G.boxes.length}</div>
         <div class="bi">vol. ${fmt2(G.boxes.length * G.l * G.w * G.h / 1e9)} m³<br>wg ${fmt2(G.boxes.length * it.weight)} kg<br>L ${G.l}<br>W ${G.w}<br>H ${G.h}<br>&nbsp;&nbsp;&nbsp;(mm)</div>
-        <div class="br">[wg ${fmt2(it.weight)} kg]<br>${lying} · tầng Z ${zs.length > 3 ? zs[0] + '…' + zs[zs.length - 1] : zs.join(', ')} mm</div>
+        <div class="br">[wg ${fmt2(G.boxes.length * it.weight)} kg]<br>ps [${code}]${code === '01' ? ' [01]: base' : ''}</div>
         <div class="bv r"><span>view from front-right</span><img src="${v.right}"></div>
         <div class="bv l"><span>view from front-left</span><img src="${v.left}"></div></div>`);
       G.boxes.forEach(b => before.add(b));
       await new Promise(r => setTimeout(r, 0));
     }
     // Phân trang: trang đầu có phần tổng hợp, các trang sau chỉ có khối bước xếp
-    const firstCap = Math.max(1, Math.floor((SP_H - 60 - 30 - (430 + types.length * 24)) / 228));
-    const nextCap = Math.floor((SP_H - 60 - 30 - 60) / 228);
+    const firstCap = Math.max(1, Math.floor((SP_H - 56 - 22 - (408 + types.length * 25)) / 198));
+    const nextCap = Math.floor((SP_H - 56 - 22 - 44) / 198);
     let k = 0;
     pages.push(summary + (blocks.length ? `<div class="blks">${blocks.slice(0, firstCap).join('')}</div>` : ''));
     k = firstCap;
     while (k < blocks.length) {
-      pages.push(`<div class="cr">${created}</div><div class="cn">container: ${esc(C.name)} #${i + 1} (tiếp)</div><div class="blks">${blocks.slice(k, k + nextCap).join('')}</div>`);
+      pages.push(`<div class="ch">${created}</div><div class="blks">${blocks.slice(k, k + nextCap).join('')}</div>`);
       k += nextCap;
     }
   }
@@ -414,7 +419,9 @@ async function exportStdPdf(ctx, opts, progress) {
       progress(`Đang tạo trang ${p + 1}/${pages.length}…`);
       const el = document.createElement('div');
       el.className = 'sp';
-      el.innerHTML = `${pages[p]}<div class="ft"><span>PAGE ${p + 1} - Load Planner</span><span>Source: ${esc(source)}</span></div>`;
+      // chân trang lật trái / phải theo trang lẻ / chẵn như PackVol
+      const ft = p % 2 ? `<span>Source: ${esc(source)}</span><span>Load Planner by DxH - PAGE ${p + 1}</span>` : `<span>PAGE ${p + 1} - Load Planner by DxH</span><span>Source: ${esc(source)}</span>`;
+      el.innerHTML = `${pages[p]}<div class="ft">${ft}</div>`;
       host.appendChild(el);
       await Promise.all([...el.querySelectorAll('img')].map(img => img.complete ? 0 : new Promise(r => { img.onload = img.onerror = r; })));
       if (p) pdf.addPage('a4', 'portrait');
