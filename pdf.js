@@ -15,10 +15,12 @@ async function loadFonts() {
   const out = {};
   await Promise.all(Object.entries(FONT_FILES).map(async ([st, f]) => {
     // Arial của Windows (qua server.js ở máy); trang web tĩnh (GitHub Pages) không có → dùng Arimo đi kèm (cùng kích thước chữ với Arial)
-    let r = await fetch(`fonts/${f}.ttf`).catch(() => null);
-    if (!r || !r.ok) r = await fetch(`fonts/${ARIMO[st]}.ttf`);
-    if (!r.ok) throw new Error('Không tải được phông chữ ' + f + '.ttf');
-    out[st] = b64(await r.arrayBuffer());
+    // Lưu ý: web tĩnh (Cloudflare Pages) trả trang HTML mã 200 cho file không có → phải kiểm tra đúng là file phông
+    const isFont = buf => { const s = new Uint8Array(buf, 0, 4).join(); return buf.byteLength > 1000 && ['0,1,0,0', '116,114,117,101', '79,84,84,79'].includes(s); };
+    const get = async name => { const r = await fetch(`fonts/${name}.ttf`).catch(() => null); if (!r || !r.ok) return null; const buf = await r.arrayBuffer(); return isFont(buf) ? buf : null; };
+    const buf = await get(f) || await get(ARIMO[st]);
+    if (!buf) throw new Error('Không tải được phông chữ ' + f + '.ttf');
+    out[st] = b64(buf);
   }));
   return (fontData = out);
 }
