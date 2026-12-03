@@ -1141,12 +1141,22 @@ function stepViews(i, curSet, beforeSet) {
 }
 /** Mặt phẳng chữ (canvas) vừa trong mặt fw × fh (m), chữ cao không quá maxH; vertical = chữ chạy theo chiều cao mặt */
 function textPlane(text, fw, fh, maxH, vertical) {
-  const cv = document.createElement('canvas'), g = cv.getContext('2d'); g.font = '96px Arial';
-  cv.width = Math.ceil(g.measureText(text).width) + 20; cv.height = 112;
-  g.font = '96px Arial'; g.fillStyle = '#000'; g.textBaseline = 'middle'; g.fillText(text, 10, 60);
-  const a = cv.width / cv.height, [w, h] = vertical ? [fh, fw] : [fw, fh];
-  const th = Math.min(h * 0.6, w * 0.9 / a, maxH);
-  if (th < 0.04) return null;
+  const [w, h] = vertical ? [fh, fw] : [fw, fh];
+  const g0 = document.createElement('canvas').getContext('2d'); g0.font = '96px Arial';
+  // 1 dòng hoặc ngắt 2 dòng tại dấu cách gần giữa nhất — chọn cách cho chữ to hơn (như PackVol "swivel / chair")
+  const opts = [[text]], sp = [...text].map((ch, i) => ch === ' ' ? i : -1).filter(i => i > 0);
+  if (sp.length) { const k = sp.reduce((b, i) => Math.abs(i - text.length / 2) < Math.abs(b - text.length / 2) ? i : b); opts.push([text.slice(0, k), text.slice(k + 1)]); }
+  let best = null;
+  for (const ls of opts) {
+    const cw = Math.ceil(Math.max(...ls.map(s => g0.measureText(s).width))) + 20, ch = 112 * ls.length;
+    const lh = Math.min(h * 0.75 / ls.length, w * 0.9 * 112 / cw, maxH); // chiều cao 1 dòng chữ (m)
+    if (!best || lh > best.lh * 1.15) best = { ls, cw, ch, lh };
+  }
+  const { ls, lh } = best, cv = document.createElement('canvas'); cv.width = best.cw; cv.height = best.ch;
+  const g = cv.getContext('2d'); g.font = '96px Arial'; g.fillStyle = '#000'; g.textBaseline = 'middle'; g.textAlign = 'center';
+  ls.forEach((s, i) => g.fillText(s, cv.width / 2, 112 * i + 60));
+  const th = lh * ls.length, a = cv.width / cv.height;
+  if (lh < 0.04) return null;
   const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 4;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(th * a, th), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
   if (vertical) m.rotation.z = Math.PI / 2;
@@ -1181,19 +1191,19 @@ function pdfDeco() {
   for (let z = 1; z < H; z++) common.push(d, z, 0, d, z, W);
   deco.add(lines(common));
   deco.add(lines([0, 0, 0, L, 0, 0, 0, 0, W, L, 0, W, L, 0, 0, L, 0, W, 0, H, 0, 0, H, W, 0, 0, 0, 0, H, 0, 0, 0, W, 0, H, W], edge));
-  const tick = (gp, t, x, y, z) => { const s = textSprite(t, 0.3, '#777'); s.position.set(x, y, z); gp.add(s); };
+  const tick = (gp, t, x, y, z) => { const s = textSprite(t, 0.6, '#777'); s.position.set(x, y, z); gp.add(s); };
   for (const [nm, zf] of [['pvA', 0], ['pvB', W]]) {
     const gp = new THREE.Group(); gp.name = nm;
-    const zn = W - zf, zi = zf ? zf - d : d, out = zf ? -0.18 : 0.18; // out: đẩy số ra ngoài cạnh sàn phía gần
+    const zn = W - zf, zi = zf ? zf - d : d, out = zf ? -0.3 : 0.3; // out: đẩy số ra ngoài cạnh sàn phía gần
     const wall = new THREE.Mesh(new THREE.PlaneGeometry(L, H), mat); wall.position.set(L / 2, H / 2, zf + (zf ? 0.003 : -0.003)); gp.add(wall);
     const pts = [];
     for (let x = 1; x < L; x++) pts.push(x, 0, zi, x, H, zi);
     for (let z = 1; z < H; z++) pts.push(0, z, zi, L, z, zi);
     gp.add(lines(pts));
     gp.add(lines([0, H, zf, L, H, zf, L, 0, zf, L, H, zf], edge));
-    for (let x = 0; x <= Math.floor(L); x++) { tick(gp, String(x), x, H + 0.15, zf); tick(gp, String(x), x, -0.15, zn + out); }
-    for (let y = 0; y <= Math.floor(W); y++) tick(gp, String(y), L + 0.2, -0.12, y);
-    for (let z = 0; z <= Math.floor(H); z++) { tick(gp, String(z), -0.2, z, zf); tick(gp, String(z), L + 0.2, z, zf); }
+    for (let x = 0; x <= Math.floor(L); x++) { tick(gp, String(x), x, H + 0.28, zf); tick(gp, String(x), x, -0.28, zn + out); }
+    for (let y = 0; y <= Math.floor(W); y++) tick(gp, String(y), L + 0.35, -0.2, y);
+    for (let z = 0; z <= Math.floor(H); z++) { tick(gp, String(z), -0.35, z, zf); tick(gp, String(z), L + 0.35, z, zf); }
     deco.add(gp);
   }
   group.add(deco);
@@ -1204,7 +1214,7 @@ function snapshotOrtho(dir, w, h) {
   const ctr = new THREE.Vector3(L / 2, H / 2, W / 2), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
   cam.position.copy(ctr).addScaledVector(new THREE.Vector3(...dir).normalize(), 60); cam.lookAt(ctr); cam.updateMatrixWorld();
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-  for (const x of [-0.3, L + 0.3]) for (const y of [-0.3, H + 0.3]) for (const z of [-0.3, W + 0.3]) {
+  for (const x of [-0.5, L + 0.5]) for (const y of [-0.45, H + 0.45]) for (const z of [-0.5, W + 0.5]) {
     const p = new THREE.Vector3(x, y, z).applyMatrix4(cam.matrixWorldInverse);
     x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y);
   }
