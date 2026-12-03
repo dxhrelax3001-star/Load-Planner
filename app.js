@@ -36,7 +36,8 @@ const PALETTES = {
   blue: { name: 'Xanh dương – xám', c: ['#08519c', '#3182bd', '#6baed6', '#9ecae1', '#2c7fb8', '#41b6c4', '#7fcdbb', '#253494', '#525252', '#969696',
     '#1d91c0', '#225ea8', '#c6dbef', '#4292c6', '#737373', '#0868ac', '#43a2ca', '#a8ddb5', '#084081', '#bdbdbd'] },
 };
-let COLORS = PALETTES.classic.c;
+const DEF_PALETTE = 'bright'; // bảng màu mặc định: Tươi – tương phản cao
+let COLORS = PALETTES[DEF_PALETTE].c;
 const ROT_LABEL = { all: 'Tự do', upright: 'Đứng', none: 'Cố định', no_end: 'Đứng / nằm nghiêng', side: 'Chỉ nằm nghiêng', end: 'Chỉ dựng đứng', along: 'Dài dọc theo cont' };
 const ROT_DESC = {
   all: 'Xoay tự do — 6 hướng, mặt nào làm đáy cũng được',
@@ -77,7 +78,7 @@ const sample = () => ({
 });
 
 let project = load() || sample();
-COLORS = (PALETTES[project.palette] || PALETTES.classic).c;
+COLORS = (PALETTES[project.palette] || PALETTES[DEF_PALETTE]).c;
 let result = null;      // kết quả tính toán
 let current = 0;        // container đang xem
 let manualDirty = false; // đã chỉnh tay sau lần tính gần nhất
@@ -237,10 +238,12 @@ $('#items tbody').addEventListener('click', e => {
 });
 /* ---- Bảng màu kiện ---- */
 function syncPalette() {
-  COLORS = (PALETTES[project.palette] || PALETTES.classic).c;
+  // dự án / file chưa chọn bảng màu → dùng bảng mặc định và tô lại màu kiện cho khớp
+  if (!PALETTES[project.palette]) { project.palette = DEF_PALETTE; project.items.forEach((it, i) => { it.color = PALETTES[DEF_PALETTE].c[i % PALETTES[DEF_PALETTE].c.length]; }); save(); }
+  COLORS = PALETTES[project.palette].c;
   const sel = $('#palette');
   if (!sel.options.length) sel.innerHTML = Object.entries(PALETTES).map(([k, p]) => `<option value="${k}">${p.name}</option>`).join('');
-  sel.value = PALETTES[project.palette] ? project.palette : 'classic';
+  sel.value = project.palette;
   $('#palPrev').innerHTML = COLORS.slice(0, 8).map(c => `<i style="background:${c}"></i>`).join('');
 }
 $('#palette').onchange = e => {
