@@ -300,8 +300,8 @@ const STD_CSS = `
 .sp .bn{font-size:15px;font-weight:700;margin:4px 0 2px}
 .sp .bi{font-size:11.5px;line-height:1.6}
 .sp .br{position:absolute;right:8px;top:6px;text-align:right;font-size:10px}
-.sp .bv{position:absolute;top:40px;width:300px;height:152px}
-.sp .bv.r{left:104px}.sp .bv.l{right:8px}
+.sp .bv{position:absolute;top:40px;width:312px;height:150px}
+.sp .bv.r{left:96px}.sp .bv.l{right:8px}
 .sp .bv span{position:absolute;top:-2px;font-style:italic;font-size:9px;color:#333}
 .sp .bv.r span{left:0}.sp .bv.l span{right:0}
 .sp .bv img{position:absolute;inset:10px 0 0 0;width:100%;height:calc(100% - 10px);object-fit:contain}
@@ -355,7 +355,7 @@ async function exportStdPdf(ctx, opts, progress) {
     for (const b of c.boxes) if (b.pal && R.items[b.t]?.pallet) palBase.set(b.pal, b);
     for (const b of c.boxes) {
       const pb = b.pal ? palBase.get(b.pal) : null;
-      const k = pb ? `pal|${pb.l}|${pb.w}` : `t|${b.t}`; // mỗi mặt hàng 1 khối (gộp mọi hướng đặt) như PackVol
+      const k = pb ? `pal|${pb.l}|${pb.w}` : `${b.t}|${b.l}|${b.w}|${b.h}`; // tách khối theo mặt hàng + hướng đặt như PackVol
       if (!idx.has(k)) { idx.set(k, groups.length); groups.push(pb ? { t: pb.t, l: pb.l, w: pb.w, h: pb.h, boxes: [], pallet: true, pals: new Set() } : { t: b.t, l: b.l, w: b.w, h: b.h, boxes: [] }); }
       const G = groups[idx.get(k)];
       G.boxes.push(b);

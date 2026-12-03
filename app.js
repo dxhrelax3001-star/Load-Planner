@@ -1105,61 +1105,118 @@ function snapshot(view) {
   setView(view); controls.update(); renderer.render(scene, camera);
   return renderer.domElement.toDataURL('image/png');
 }
-/** Hình 1 bước xếp cho PDF mẫu: kiện của bước đang xét tô màu, kiện xếp trước tô xám, kiện xếp sau ẩn.
+/** Hình 1 bước xếp cho PDF mẫu chuẩn (kiểu PackVol): chiếu song song, nhìn từ 2 bên hông, đầu cửa ở phía gần.
+ *  Kiện của bước đang xét giữ màu + in tên trên các mặt khối, kiện xếp trước tô xám, kiện xếp sau ẩn.
  *  curSet / beforeSet là Set các kiện (đối tượng box). Trả về ảnh nhìn từ trước-phải và trước-trái. */
 let stepViewCont = -1;
+const PV_ELEV = 26 * Math.PI / 180, PV_AZ = 14 * Math.PI / 180;
 function stepViews(i, curSet, beforeSet) {
   if (stepViewCont !== i || current !== i) {
     current = i; buildScene.keepView = true; buildScene(); buildScene.keepView = false; stepViewCont = i;
     for (const n of ['cog', 'cogline']) { const o = group?.getObjectByName(n); if (o) o.visible = false; }
-    group?.children.forEach(o => { if (o.type === 'GridHelper' || o instanceof THREE.GridHelper) o.visible = false; });
-    boxMeshes.forEach(m => { m.userData0 = m.material.color.getHex(); });
+    group?.children.forEach(o => { if (o.type === 'GridHelper' || o.name === 'corner' || o.name === 'floor' || o.name === 'walls') o.visible = false; });
+    const blackEdge = new THREE.LineBasicMaterial({ color: 0x111111 });
+    boxMeshes.forEach(m => { m.userData0 = m.material.color.getHex(); m.children.forEach(e => { if (e.isLineSegments) e.material = blackEdge; }); });
     pdfDeco();
   }
   boxMeshes.forEach(m => {
     const b = m.userData;
     m.material.emissive.setHex(0);
     if (curSet.has(b)) { m.visible = true; m.material.color.setHex(m.userData0); }
-    else if (beforeSet.has(b)) { m.visible = true; m.material.color.setHex(0xd2d4d8); }
+    else if (beforeSet.has(b)) { m.visible = true; m.material.color.setHex(0xcfcfcf); }
     else m.visible = false;
   });
-  // tên kiện in to trên nhóm kiện đang xét (như báo cáo PackVol)
-  group.getObjectByName('pvName')?.removeFromParent();
   const cur = [...curSet];
-  if (cur.length) {
-    const x0 = Math.min(...cur.map(b => b.x)), x1 = Math.max(...cur.map(b => b.x + b.l)), y0 = Math.min(...cur.map(b => b.y)), y1 = Math.max(...cur.map(b => b.y + b.w)), z1 = Math.max(...cur.map(b => b.z + b.h));
-    const it = result.items[cur[0].t];
-    const s = nameSprite(it.name, Math.max(0.45, Math.min(1.1, (x1 - x0) / 1000 / Math.max(4, it.name.length) * 1.8)));
-    s.name = 'pvName'; s.position.set((x0 + x1) / 2000, z1 / 1000 + 0.05, (y0 + y1) / 2000); group.add(s);
-  }
-  return { right: snapshotFit({ dir: [0.38, 0.42, 1] }, 700, 360), left: snapshotFit({ dir: [-0.38, 0.42, 1] }, 700, 360) };
+  const bb = cur.length ? { x0: Math.min(...cur.map(b => b.x)), x1: Math.max(...cur.map(b => b.x + b.l)), y0: Math.min(...cur.map(b => b.y)), y1: Math.max(...cur.map(b => b.y + b.w)), z0: Math.min(...cur.map(b => b.z)), z1: Math.max(...cur.map(b => b.z + b.h)) } : null;
+  const name = cur.length ? result.items[cur[0].t].name : '';
+  // side = +1: camera phía Z lớn (vách hông xa ở Z = 0) → "front-left"; -1: camera phía Z nhỏ → "front-right"
+  const shot = side => {
+    group.getObjectByName('pvA').visible = side > 0; group.getObjectByName('pvB').visible = side < 0;
+    group.getObjectByName('pvText')?.removeFromParent();
+    if (bb) group.add(faceTexts(name, bb, side));
+    const dir = [Math.sin(PV_AZ) * Math.cos(PV_ELEV), Math.sin(PV_ELEV), side * Math.cos(PV_AZ) * Math.cos(PV_ELEV)];
+    return snapshotOrtho(dir, 900, 330);
+  };
+  return { right: shot(-1), left: shot(1) };
 }
-/** Chữ in to (khung canvas co theo độ dài chữ) */
-function nameSprite(text, size) {
-  const cv = document.createElement('canvas'), g = cv.getContext('2d'); g.font = '64px Arial';
-  cv.width = Math.ceil(g.measureText(text).width) + 16; cv.height = 80;
-  g.font = '64px Arial'; g.fillStyle = '#111'; g.textBaseline = 'middle'; g.fillText(text, 8, 42);
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthTest: false, transparent: true }));
-  s.renderOrder = 20; s.scale.set(size * cv.width / 80, size, 1); return s;
+/** Mặt phẳng chữ (canvas) vừa trong mặt fw × fh (m), chữ cao không quá maxH; vertical = chữ chạy theo chiều cao mặt */
+function textPlane(text, fw, fh, maxH, vertical) {
+  const cv = document.createElement('canvas'), g = cv.getContext('2d'); g.font = '96px Arial';
+  cv.width = Math.ceil(g.measureText(text).width) + 20; cv.height = 112;
+  g.font = '96px Arial'; g.fillStyle = '#000'; g.textBaseline = 'middle'; g.fillText(text, 10, 60);
+  const a = cv.width / cv.height, [w, h] = vertical ? [fh, fw] : [fw, fh];
+  const th = Math.min(h * 0.6, w * 0.9 / a, maxH);
+  if (th < 0.04) return null;
+  const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 4;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(th * a, th), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
+  if (vertical) m.rotation.z = Math.PI / 2;
+  return m;
 }
-/** Kiểu hình PackVol cho PDF mẫu chuẩn: sàn + 2 vách xa màu xám nhạt có lưới 1 m, số thước (m) dọc các cạnh, bỏ sàn gỗ / chữ CỬA */
+/** Tên kiện in trên 3 mặt nhìn thấy của khối: hông gần camera (to), mặt trên, đầu phía cửa (chữ dọc) */
+function faceTexts(text, bb, side) {
+  const gT = new THREE.Group(); gT.name = 'pvText';
+  const x0 = bb.x0 / 1000, x1 = bb.x1 / 1000, y0 = bb.y0 / 1000, y1 = bb.y1 / 1000, z0 = bb.z0 / 1000, z1 = bb.z1 / 1000, e = 0.006;
+  const L = x1 - x0, W = y1 - y0, H = z1 - z0;
+  const s1 = textPlane(text, L, H, 1.0);
+  if (s1) { s1.position.set((x0 + x1) / 2, (z0 + z1) / 2, side > 0 ? y1 + e : y0 - e); if (side < 0) s1.rotation.y = Math.PI; gT.add(s1); }
+  const s2 = textPlane(text, L, W, 0.45);
+  if (s2) { const o = new THREE.Object3D(); o.position.set((x0 + x1) / 2, z1 + e, (y0 + y1) / 2); o.rotation.x = -Math.PI / 2; if (side < 0) o.rotation.z = Math.PI; o.add(s2); gT.add(o); }
+  const s3 = textPlane(text, W, H, 0.9, true);
+  if (s3) { const o = new THREE.Object3D(); o.position.set(x1 + e, (z0 + z1) / 2, (y0 + y1) / 2); o.rotation.y = Math.PI / 2; o.add(s3); gT.add(o); }
+  return gT;
+}
+/** Vỏ kiểu PackVol: sàn + vách đầu trong cùng + vách hông phía xa màu xám nhạt, lưới 1 m, số thước (m).
+ *  pvA dùng khi nhìn từ phía Z lớn (vách xa Z = 0), pvB khi nhìn từ phía Z nhỏ (vách xa Z = W). */
 function pdfDeco() {
   const C = result.container, L = C.l / 1000, W = C.w / 1000, H = C.h / 1000;
-  for (const n of ['floor', 'door']) { const o = group.getObjectByName(n); if (o) o.visible = false; }
   const deco = new THREE.Group(); deco.name = 'pvDeco';
-  const plane = new THREE.MeshBasicMaterial({ color: 0xf1f1f1, side: THREE.DoubleSide });
-  const fl = new THREE.Mesh(new THREE.PlaneGeometry(L, W), plane); fl.rotation.x = -Math.PI / 2; fl.position.set(L / 2, -0.002, W / 2); deco.add(fl);
-  const pts = [];
-  for (let x = 1; x < L; x++) pts.push(x, 0, 0, x, 0, W, x, 0, 0, x, H, 0); // sàn + vách dọc phía xa
-  for (let y = 1; y < W; y++) pts.push(0, 0, y, L, 0, y, 0, 0, y, 0, H, y); // sàn + vách đầu
-  for (let z = 1; z < H; z++) pts.push(0, z, 0, L, z, 0, 0, z, 0, 0, z, W); // 2 vách
-  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  deco.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xbbbbbb })));
-  const tick = (t, x, y, z) => { const s = textSprite(t, 0.32, '#777'); s.position.set(x, y, z); deco.add(s); };
-  for (let x = 0; x <= Math.floor(L); x++) { tick(String(x), x, H + 0.12, 0); tick(String(x), x, -0.12, W + 0.15); }
-  for (let y = 0; y <= Math.floor(W); y++) { tick(String(y), L + 0.15, -0.12, y); tick(String(y), -0.15, H + 0.1, y); }
-  for (let z = 0; z <= Math.floor(H); z++) { tick(String(z), -0.15, z, 0); tick(String(z), L + 0.15, z, 0); }
+  const mat = new THREE.MeshBasicMaterial({ color: 0xf0f0f0, side: THREE.DoubleSide });
+  const lineMat = new THREE.LineBasicMaterial({ color: 0xc4c4c4 }), edge = new THREE.LineBasicMaterial({ color: 0x9a9a9a });
+  const fl = new THREE.Mesh(new THREE.PlaneGeometry(L, W), mat); fl.rotation.x = -Math.PI / 2; fl.position.set(L / 2, -0.003, W / 2); deco.add(fl);
+  const end = new THREE.Mesh(new THREE.PlaneGeometry(W, H), mat); end.rotation.y = Math.PI / 2; end.position.set(-0.003, H / 2, W / 2); deco.add(end);
+  const lines = (pts, m = lineMat) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); return new THREE.LineSegments(g, m); };
+  const d = 0.002, common = [];
+  for (let x = 1; x < L; x++) common.push(x, d, 0, x, d, W);
+  for (let y = 1; y < W; y++) common.push(0, d, y, L, d, y, d, 0, y, d, H, y);
+  for (let z = 1; z < H; z++) common.push(d, z, 0, d, z, W);
+  deco.add(lines(common));
+  deco.add(lines([0, 0, 0, L, 0, 0, 0, 0, W, L, 0, W, L, 0, 0, L, 0, W, 0, H, 0, 0, H, W, 0, 0, 0, 0, H, 0, 0, 0, W, 0, H, W], edge));
+  const tick = (gp, t, x, y, z) => { const s = textSprite(t, 0.3, '#777'); s.position.set(x, y, z); gp.add(s); };
+  for (const [nm, zf] of [['pvA', 0], ['pvB', W]]) {
+    const gp = new THREE.Group(); gp.name = nm;
+    const zn = W - zf, zi = zf ? zf - d : d, out = zf ? -0.18 : 0.18; // out: đẩy số ra ngoài cạnh sàn phía gần
+    const wall = new THREE.Mesh(new THREE.PlaneGeometry(L, H), mat); wall.position.set(L / 2, H / 2, zf + (zf ? 0.003 : -0.003)); gp.add(wall);
+    const pts = [];
+    for (let x = 1; x < L; x++) pts.push(x, 0, zi, x, H, zi);
+    for (let z = 1; z < H; z++) pts.push(0, z, zi, L, z, zi);
+    gp.add(lines(pts));
+    gp.add(lines([0, H, zf, L, H, zf, L, 0, zf, L, H, zf], edge));
+    for (let x = 0; x <= Math.floor(L); x++) { tick(gp, String(x), x, H + 0.15, zf); tick(gp, String(x), x, -0.15, zn + out); }
+    for (let y = 0; y <= Math.floor(W); y++) tick(gp, String(y), L + 0.2, -0.12, y);
+    for (let z = 0; z <= Math.floor(H); z++) { tick(gp, String(z), -0.2, z, zf); tick(gp, String(z), L + 0.2, z, zf); }
+    deco.add(gp);
+  }
   group.add(deco);
+}
+/** Chụp hình chiếu song song (orthographic) theo hướng dir, căn vừa container, khung w×h (dùng cho PDF) */
+function snapshotOrtho(dir, w, h) {
+  const C = result.container, L = C.l / 1000, W = C.w / 1000, H = C.h / 1000;
+  const ctr = new THREE.Vector3(L / 2, H / 2, W / 2), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
+  cam.position.copy(ctr).addScaledVector(new THREE.Vector3(...dir).normalize(), 60); cam.lookAt(ctr); cam.updateMatrixWorld();
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const x of [-0.3, L + 0.3]) for (const y of [-0.3, H + 0.3]) for (const z of [-0.3, W + 0.3]) {
+    const p = new THREE.Vector3(x, y, z).applyMatrix4(cam.matrixWorldInverse);
+    x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y);
+  }
+  let hw = (x1 - x0) / 2, hh = (y1 - y0) / 2; const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  if (hw / hh > w / h) hh = hw * h / w; else hw = hh * w / h;
+  Object.assign(cam, { left: cx - hw, right: cx + hw, top: cy + hh, bottom: cy - hh }); cam.updateProjectionMatrix();
+  const vr = viewer.getBoundingClientRect();
+  renderer.setPixelRatio(1); renderer.setSize(w * 2, h * 2, false);
+  renderer.render(scene, cam);
+  const url = renderer.domElement.toDataURL('image/png');
+  renderer.setPixelRatio(screenRatio()); renderer.setSize(vr.width, vr.height, false); invalidate();
+  return url;
 }
 
 /** Chụp hình với khung cố định w×h, căn vừa toàn bộ container (dùng cho PDF) */
