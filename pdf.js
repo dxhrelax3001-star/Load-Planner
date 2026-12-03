@@ -355,7 +355,7 @@ async function exportStdPdf(ctx, opts, progress) {
     for (const b of c.boxes) if (b.pal && R.items[b.t]?.pallet) palBase.set(b.pal, b);
     for (const b of c.boxes) {
       const pb = b.pal ? palBase.get(b.pal) : null;
-      const k = pb ? `pal|${pb.l}|${pb.w}` : `${b.t}|${b.l}|${b.w}|${b.h}`;
+      const k = pb ? `pal|${pb.l}|${pb.w}` : `t|${b.t}`; // mỗi mặt hàng 1 khối (gộp mọi hướng đặt) như PackVol
       if (!idx.has(k)) { idx.set(k, groups.length); groups.push(pb ? { t: pb.t, l: pb.l, w: pb.w, h: pb.h, boxes: [], pallet: true, pals: new Set() } : { t: b.t, l: b.l, w: b.w, h: b.h, boxes: [] }); }
       const G = groups[idx.get(k)];
       G.boxes.push(b);
@@ -384,12 +384,16 @@ async function exportStdPdf(ctx, opts, progress) {
         await new Promise(r => setTimeout(r, 0));
         continue;
       }
-      const code = ps(it, G);
+      // các hướng đặt trong khối, nhiều kiện nhất trước; L/W/H theo hướng nhiều nhất
+      const ori = new Map();
+      for (const b of G.boxes) { const k2 = `${b.l}|${b.w}|${b.h}`; ori.set(k2, (ori.get(k2) || 0) + 1); }
+      const oris = [...ori].sort((a, b) => b[1] - a[1]).map(([k2]) => { const [l, w, h] = k2.split('|').map(Number); return { l, w, h }; });
+      const D = oris[0], codes = [...new Set(oris.map(o => ps(it, o)))];
       blocks.push(`<div class="blk">
         <div class="bt"><small>[${g + 1}]</small>${esc(it.name)}</div>
         <div class="bn">${G.boxes.length}</div>
-        <div class="bi">vol. ${fmt2(G.boxes.length * G.l * G.w * G.h / 1e9)} m³<br>wg ${fmt2(G.boxes.length * it.weight)} kg<br>L ${G.l}<br>W ${G.w}<br>H ${G.h}<br>&nbsp;&nbsp;&nbsp;(mm)</div>
-        <div class="br">[wg ${fmt2(G.boxes.length * it.weight)} kg]<br>ps [${code}]${code === '01' ? ' [01]: base' : ''}</div>
+        <div class="bi">vol. ${fmt2(G.boxes.length * it.l * it.w * it.h / 1e9)} m³<br>wg ${fmt2(G.boxes.length * it.weight)} kg<br>L ${D.l}<br>W ${D.w}<br>H ${D.h}<br>&nbsp;&nbsp;&nbsp;(mm)</div>
+        <div class="br">[wg ${fmt2(G.boxes.length * it.weight)} kg]<br>ps ${codes.map(c2 => `[${c2}]`).join(' ')}${codes.includes('01') ? ' [01]: base' : ''}</div>
         <div class="bv r"><span>view from front-right</span><img src="${v.right}"></div>
         <div class="bv l"><span>view from front-left</span><img src="${v.left}"></div></div>`);
       G.boxes.forEach(b => before.add(b));
