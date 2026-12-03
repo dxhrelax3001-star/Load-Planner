@@ -309,8 +309,8 @@ function rowsToItems(rows) {
   let body;
   if (hr >= 0) body = rows.slice(hr + 1);
   else {
-    // không có tiêu đề: Tên, Dài, Rộng, Cao, Kg, SL — bỏ các dòng đầu không có số
-    map = { name: 0, l: 1, w: 2, h: 3, weight: 4, qty: 5 };
+    // không có tiêu đề: Tên, Dài, Rộng, Cao, SL, Kg — bỏ các dòng đầu không có số
+    map = { name: 0, l: 1, w: 2, h: 3, qty: 4, weight: 5 };
     body = rows;
   }
   const num = numCell;
