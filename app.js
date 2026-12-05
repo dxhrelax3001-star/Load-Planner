@@ -586,7 +586,7 @@ function contStats(c) {
 /* ---- Thông báo: dữ liệu kiện / cont đã đổi sau lần tính → phương án đang hiển thị sẽ được cập nhật ---- */
 const staleWhat = new Set();
 function markStale(what) {
-  if (!result) return;
+  if (!result) { if (what === 'container' || what === 'cont') showEmptyCont(); return; }
   staleWhat.add(what);
   const el = $('#stale');
   $('#staleMsg').innerHTML = `⚠ Dữ liệu <b>${[...staleWhat].join(' và ')}</b> vừa thay đổi — phương án xếp đang hiển thị là của dữ liệu cũ, bấm <b>Cập nhật</b> để tính lại theo dữ liệu mới.`
@@ -603,6 +603,24 @@ function clearResult() {
   manual.undo = []; manual.redo = []; manualDirty = false;
   result = null; project.plan = null; save(); $('#empty').hidden = false; $('#stats').hidden = true; $('#stepBar').hidden = true;
   $('#tabs').innerHTML = ''; $('#summary').innerHTML = ''; $('#legend').innerHTML = ''; clearScene();
+  showEmptyCont();
+}
+/** Chưa có phương án: vẫn vẽ sẵn container trống (loại cont đầu tiên) trong khung 3D */
+function showEmptyCont() {
+  if (result) return;
+  try {
+    result = wrapResult({ strategy: '', containers: [{ boxes: [] }], unplaced: {}, totalUnits: 0, items: [], base: contInfo(), ms: 0 });
+    current = 0; buildScene();
+  } catch (e) { console.warn(e); }
+  result = null;
+  $('#empty').hidden = true; $('#stats').hidden = true; $('#stepBar').hidden = true;
+  // khung 3D lúc chưa có kết quả cao hơn (không có phần tổng kết bên dưới) → lùi camera cho thấy trọn cont
+  requestAnimationFrame(() => {
+    if (result) return;
+    resize();
+    const k = Math.max(1, 1.45 / (camera.aspect || 1.45));
+    camera.position.sub(controls.target).multiplyScalar(k).add(controls.target); controls.update(); invalidate();
+  });
 }
 
 function showResult() {
@@ -2566,6 +2584,7 @@ initContainer();
 renderItems();
 resize();
 loadPlan();
+showEmptyCont();
 window.__lpReady = true; // báo cho bộ kiểm tra khởi động (index.html) là app đã chạy xong
 /** Khôi phục phương án xếp đã lưu trong dự án */
 function loadPlan() {
