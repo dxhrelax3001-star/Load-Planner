@@ -1412,7 +1412,7 @@ function toggleManual(on = !manual.on) {
   }
   manual.on = on; manual.sel = -1; cancelPick(false);
   $('#btnManual').classList.toggle('active', on);
-  $('#manual').hidden = !on;
+  $('#manual').hidden = true; // khung Xếp tay bên phải đã ẩn theo yêu cầu (thao tác bằng bảng kiện, khung xem kiện, phím tắt)
   if (!on) { document.body.classList.remove('manual-on'); $('#mPrev').hidden = true; }
   $('#btnRun').textContent = on ? '⚡ Tự xếp phần còn lại' : '⚡ Xếp tự động';
   $('#btnRun').title = on ? 'Giữ nguyên các kiện đã đặt trong cont, máy tự xếp số kiện còn lại. Muốn tính lại từ đầu: tắt Xếp tay rồi bấm lại.' : 'Máy tự tính phương án xếp';
