@@ -66,6 +66,11 @@ body.splitting #viewer { pointer-events: none; }
 .legend-help { color: var(--muted); font-size: 11px; margin: 6px 2px; }
 .run { margin-top: 4px; padding: 10px; font-size: 15px; font-weight: 600; background: var(--ok); color: #fff; border-color: var(--ok); }
 .run:hover { background: #158247; }
+.run-row { display: flex; gap: 8px; }
+.run-row .run { flex: 1; }
+.run.run-manual { background: #fff; color: #a35a00; border: 2px solid var(--warn); }
+.run.run-manual:hover { background: #fff4e0; }
+.run.run-manual.active { background: var(--warn); color: #fff; }
 
 .right { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px; gap: 6px; }
 .viewer-top { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: center; }

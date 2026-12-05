@@ -1091,7 +1091,7 @@ renderer.domElement.addEventListener('pointerleave', () => $('#tip').hidden = tr
 
 /* ================== Xuất Excel ================== */
 $('#btnExport').onclick = async () => {
-  if (!result) return toast('Hãy bấm ⚡ Tính toán xếp hàng trước.');
+  if (!result) return toast('Hãy bấm ⚡ Xếp tự động trước.');
   try { await needXLSX(); } catch (err) { return toast(err.message, 5000); }
   const R = result, wb = XLSX.utils.book_new();
   const sum = [['KẾ HOẠCH XẾP HÀNG', project.name || ''], ['Phương tiện', mixText(R)], [],
@@ -1273,7 +1273,7 @@ function snapshotFit(view, w, h) {
 }
 
 $('#btnPrint').onclick = async () => {
-  if (!result) return toast('Hãy bấm ⚡ Tính toán xếp hàng trước.');
+  if (!result) return toast('Hãy bấm ⚡ Xếp tự động trước.');
   cancelPick(); manual.sel = -1;
   const R = result, keep = current, walls = $('#vWalls').checked, labs = $('#vLabels').checked;
   $('#vWalls').checked = true; $('#vLabels').checked = false;
@@ -1307,7 +1307,7 @@ $('#btnPrint').onclick = async () => {
 
 /* ================== Xuất PDF ================== */
 $('#btnPdf').onclick = () => {
-  if (!result) return toast('Hãy bấm ⚡ Tính toán xếp hàng (hoặc xếp tay) trước.');
+  if (!result) return toast('Hãy bấm ⚡ Xếp tự động (hoặc xếp tay) trước.');
   $('#pAllN').textContent = `(${result.containers.length} container)`;
   $('#pCurN').textContent = `(#${current + 1})`;
   // ô Report mặc định = tên dự án (cập nhật theo tên dự án nếu người dùng chưa tự sửa)
@@ -1414,13 +1414,16 @@ function toggleManual(on = !manual.on) {
   $('#btnManual').classList.toggle('active', on);
   $('#manual').hidden = !on;
   if (!on) { document.body.classList.remove('manual-on'); $('#mPrev').hidden = true; }
-  $('#btnRun').textContent = on ? '⚡ Tự xếp phần còn lại (giữ kiện đã xếp tay)' : '⚡ Tính toán xếp hàng';
-  $('#btnRun').title = on ? 'Giữ nguyên các kiện đã đặt trong cont, máy tự xếp số kiện còn lại. Muốn tính lại từ đầu: tắt Xếp tay rồi bấm lại.' : '';
+  $('#btnRun').textContent = on ? '⚡ Tự xếp phần còn lại' : '⚡ Xếp tự động';
+  $('#btnRun').title = on ? 'Giữ nguyên các kiện đã đặt trong cont, máy tự xếp số kiện còn lại. Muốn tính lại từ đầu: tắt Xếp tay rồi bấm lại.' : 'Máy tự tính phương án xếp';
+  $('#btnRunManual').classList.toggle('active', on);
+  $('#btnRunManual').textContent = on ? '✋ Đang xếp tay (bấm để tắt)' : '✋ Xếp tay';
   if (result) refresh();
   if (fresh) setView('iso'); // cont trống mới tạo: căn góc nhìn cho thấy cả cont
   if (on) toast(inTable() ? 'Chế độ xếp tay: bấm ✋ ở cột "Xếp tay" trong bảng kiện rồi click vào cont để đặt. Phần còn lại bấm ⚡ để máy tự xếp.' : 'Chế độ xếp tay: chọn loại kiện ở khung bên phải rồi click vào cont để đặt.', 5000);
 }
 $('#btnManual').onclick = () => toggleManual();
+$('#btnRunManual').onclick = () => toggleManual();
 
 function renderManual() {
   if (!manual.on || !result) return;

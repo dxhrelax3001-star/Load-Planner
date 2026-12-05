@@ -115,7 +115,7 @@
           <label>Tải tối đa / pallet (kg)<input type="number" id="pKg" min="0" placeholder="∞"></label>
         </div>
         <label class="chk"><input type="checkbox" id="pStack"> Cho chồng pallet lên nhau (khi mọi kiện trên pallet đều cho xếp chồng)</label>
-        <div class="legend-help">Kiện không vừa pallet (quá khổ / quá nặng) sẽ được xếp rời vào cont. Bấm <b>Tính toán xếp hàng</b> sau khi đổi.</div>
+        <div class="legend-help">Kiện không vừa pallet (quá khổ / quá nặng) sẽ được xếp rời vào cont. Bấm <b>Xếp tự động</b> sau khi đổi.</div>
       </details>
     </div>
 
@@ -149,7 +149,10 @@
         <b>Đứng / nằm nghiêng</b> = không dựng đứng đầu kiện · <b>Chỉ nằm nghiêng</b> = cạnh Rộng hướng lên · <b>Chỉ dựng đứng</b> = cạnh Dài hướng lên · <b>Dài dọc theo cont</b> = cạnh Dài song song chiều dài cont.
         Ưu tiên 1 xếp vào trong cùng, số lớn hơn gần cửa (giao trước).
       </div>
-      <button id="btnRun" class="run">⚡ Tính toán xếp hàng</button>
+      <div class="run-row">
+        <button id="btnRunManual" class="run run-manual" title="Bật / tắt Xếp tay: tự đặt từng kiện vào cont">✋ Xếp tay</button>
+        <button id="btnRun" class="run" title="Máy tự tính phương án xếp">⚡ Xếp tự động</button>
+      </div>
     </div>
   </section>
 
@@ -173,7 +176,7 @@
     <div id="viewer">
       <div id="empty" class="empty">
         <div>📦</div>
-        <p>Nhập danh sách kiện hàng, chọn container rồi bấm <b>⚡ Tính toán xếp hàng</b>.</p>
+        <p>Nhập danh sách kiện hàng, chọn container rồi bấm <b>⚡ Xếp tự động</b>.</p>
       </div>
       <div id="stale" class="stale" hidden>
         <span id="staleMsg"></span>

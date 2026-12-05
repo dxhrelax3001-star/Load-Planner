@@ -130,7 +130,7 @@
     <li><b>Chọn container:</b> ở khung <b>🚚 Phương tiện / Container</b>, chọn loại cont (ví dụ Cont 40HC).</li>
     <li><b>Nhập kiện hàng:</b> ở khung <b>📋 Danh sách kiện hàng</b>, nhập tên, Dài / Rộng / Cao (mm), số lượng, Kg — hoặc <span class="t">📥 Nhập Excel</span> / <span class="t">📋 Dán từ Excel</span>.</li>
     <li><b>Chọn ràng buộc:</b> cột Xoay, Chồng, Chịu tải, Sàn, Ưu tiên cho từng loại kiện.</li>
-    <li>Bấm <span class="t run">⚡ Tính toán xếp hàng</span> → xem kết quả 3D bên phải.</li>
+    <li>Bấm <span class="t run">⚡ Xếp tự động</span> → xem kết quả 3D bên phải.</li>
     <li>Chỉnh tay nếu cần (<span class="t">✋ Xếp tay</span>), rồi <span class="t">📄 Xuất PDF</span> để gửi kho / khách hàng.</li>
   </ol>
   <div class="box tip"><b>Mẹo</b>Mở ứng dụng lần đầu sẽ có sẵn một <b>dự án mẫu</b> (tủ, bàn, ghế, kệ, gương) — bấm Tính toán thử để làm quen.</div>
@@ -143,7 +143,7 @@
     <tr><th style="width:26%">Khu vực</th><th>Chức năng</th></tr>
     <tr><td>Thanh trên cùng</td><td>Mới, Mở, Lưu, 🕘 Khôi phục dự án · Nhập Excel, File mẫu · Xuất Excel, Xuất PDF, In. Màn hình hẹp (hoặc Windows đặt tỷ lệ hiển thị 125–200%) chỉ hiện biểu tượng — rê chuột lên nút để xem tên.</td></tr>
     <tr><td>Cột trái — Container</td><td>Danh sách loại cont / xe dùng để xếp, số lượng từng loại, tuỳ chọn thuật toán.</td></tr>
-    <tr><td>Cột trái — Kiện hàng</td><td>Bảng kiện hàng, bảng màu, nút <b>⚡ Tính toán xếp hàng</b>.</td></tr>
+    <tr><td>Cột trái — Kiện hàng</td><td>Bảng kiện hàng, bảng màu, nút <b>⚡ Xếp tự động</b>.</td></tr>
     <tr><td>Bên phải — Tab container</td><td>Mỗi container trong phương án là một tab: <b>#1 40HC · 186 kiện</b>. Bấm để xem, <b>✕</b> để xoá, <b>＋ Cont</b> thêm cont trống, <b>Xoá tất cả</b>.</td></tr>
     <tr><td>Bên phải — Khung 3D</td><td>Mô hình container và kiện hàng; bảng số liệu (số kiện) ở góc trái trên.</td></tr>
     <tr><td>Nút góc nhìn</td><td><b>✋ Xếp tay</b>, <b>3D</b>, <b>Trên</b>, <b>Cạnh</b>, <b>Cửa</b>, tích <b>Vách</b> (hiện vỏ cont), <b>Số bước</b> (hiện số thứ tự trên kiện), ô <b>3D: Tự động / Cao / Nhẹ</b> (chất lượng hình 3D).</td></tr>
@@ -276,7 +276,7 @@
 <section id="tinh">
   <a class="top" href="#">↑ Lên đầu</a>
   <h2>7. Tính toán tự động</h2>
-  <p>Bấm <span class="t run">⚡ Tính toán xếp hàng</span>. Máy xếp từ <b>trong cùng ra cửa, từ dưới lên</b>, tôn trọng mọi ràng buộc và tải trọng cont, thử nhiều chiến lược và chọn phương án dùng ít cont nhất.</p>
+  <p>Bấm <span class="t run">⚡ Xếp tự động</span>. Máy xếp từ <b>trong cùng ra cửa, từ dưới lên</b>, tôn trọng mọi ràng buộc và tải trọng cont, thử nhiều chiến lược và chọn phương án dùng ít cont nhất.</p>
   <p>Kết quả hiện bên phải:</p>
   <ul>
     <li>Tab từng container với số kiện.</li>
@@ -285,7 +285,7 @@
   </ul>
 
   <h3 id="pallet">🧱 Xếp lên pallet trước, rồi xếp pallet vào cont</h3>
-  <p>Mở mục <b>🧱 Xếp lên pallet trước</b> (dưới bảng container), tích <b>Gom kiện lên pallet rồi mới xếp pallet vào cont</b>, nhập thông số pallet rồi bấm <span class="t run">⚡ Tính toán xếp hàng</span>. Máy làm 2 bước:</p>
+  <p>Mở mục <b>🧱 Xếp lên pallet trước</b> (dưới bảng container), tích <b>Gom kiện lên pallet rồi mới xếp pallet vào cont</b>, nhập thông số pallet rồi bấm <span class="t run">⚡ Xếp tự động</span>. Máy làm 2 bước:</p>
   <ol>
     <li><b>Gom kiện lên pallet:</b> xếp kiện lên từng pallet, mỗi pallet không cao quá <b>Cao tối đa cả pallet</b> (tính cả tấm pallet) và không nặng quá <b>Tải tối đa / pallet</b>.</li>
     <li><b>Xếp pallet vào cont:</b> mỗi pallet coi như 1 khối, được xoay ngang 90° khi cần. Kiện quá khổ / quá nặng so với pallet được <b>xếp rời</b> vào cont cùng lúc.</li>
@@ -335,8 +335,8 @@
 <section id="xep-tay">
   <a class="top" href="#">↑ Lên đầu</a>
   <h2>9. Xếp tay</h2>
-  <p>Bấm <span class="t">✋ Xếp tay</span> (trên khung 3D). Khung <b>Xếp tay</b> mở bên phải; <b>bảng kiện hàng bên trái</b> hiện thêm cột <b>✋ Xếp tay</b> (nền cam): ô <span class="t">✋ còn 43/121</span> = còn bao nhiêu / tổng — bấm để cầm loại kiện đó; nút <b>－ / ＋</b> bỏ / đặt nhanh 1 kiện (giữ <span class="k">Shift</span>: 10 kiện). Có thể xếp tay từ đầu (cont trống) hoặc chỉnh lại phương án máy đã tính.</p>
-  <div class="box tip"><b>Nửa xếp tay, nửa máy tự xếp</b>Khi đang bật Xếp tay, nút xanh dưới bảng kiện đổi thành <span class="t run">⚡ Tự xếp phần còn lại (giữ kiện đã xếp tay)</span>: đặt tay một phần kiện (ví dụ 78/121 Kiện B), bấm nút này → máy giữ nguyên các kiện đã đặt và tự xếp số còn lại. Muốn tính lại từ đầu: tắt <span class="t">✋ Xếp tay</span> rồi bấm <span class="t run">⚡ Tính toán xếp hàng</span>.</div>
+  <p>Bấm <span class="t">✋ Xếp tay</span> (nửa trái nút dưới bảng kiện, hoặc nút trên khung 3D; nửa phải là <span class="t run">⚡ Xếp tự động</span>). Khung <b>Xếp tay</b> mở bên phải; <b>bảng kiện hàng bên trái</b> hiện thêm cột <b>✋ Xếp tay</b> (nền cam): ô <span class="t">✋ còn 43/121</span> = còn bao nhiêu / tổng — bấm để cầm loại kiện đó; nút <b>－ / ＋</b> bỏ / đặt nhanh 1 kiện (giữ <span class="k">Shift</span>: 10 kiện). Có thể xếp tay từ đầu (cont trống) hoặc chỉnh lại phương án máy đã tính.</p>
+  <div class="box tip"><b>Nửa xếp tay, nửa máy tự xếp</b>Khi đang bật Xếp tay, nút xanh dưới bảng kiện đổi thành <span class="t run">⚡ Tự xếp phần còn lại (giữ kiện đã xếp tay)</span>: đặt tay một phần kiện (ví dụ 78/121 Kiện B), bấm nút này → máy giữ nguyên các kiện đã đặt và tự xếp số còn lại. Muốn tính lại từ đầu: tắt <span class="t">✋ Xếp tay</span> rồi bấm <span class="t run">⚡ Xếp tự động</span>.</div>
   <div class="box tip"><b>Khung xem kiện (góc dưới trái khung 3D)</b>Khi đang cầm hoặc chọn 1 kiện: hiện hình 3D của kiện theo hướng đặt hiện tại, kèm <b>quy cách</b> (Dài × Rộng × Cao, kg) và hướng đặt (vd 2/6). Kéo chuột trong khung để xoay xem. Nút to <span class="t">⟳ Xoay kiện (R)</span> đổi sang hướng đặt kế tiếp.</div>
   <div class="box tip"><b>Mẹo</b>Nên dùng góc nhìn <span class="t">Trên</span> khi đặt kiện để dễ canh vị trí.</div>
   <ul>
