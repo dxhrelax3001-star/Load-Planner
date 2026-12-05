@@ -341,6 +341,33 @@ body.hsplitting #viewer { pointer-events: none; }
 .m-bad { margin-top: 4px; color: var(--bad); font-weight: 600; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .m-bad button { color: var(--bad); border-color: #f0c0c0; }
 .m-autosug { color: var(--text); font-weight: 600; }
+/* Cột "✋ Xếp tay" trong bảng kiện — chỉ hiện khi bật Xếp tay */
+#items .mcol { display: none; }
+body.manual-on #items .mcol { display: table-cell; white-space: nowrap; background: #fff8ec; }
+body.manual-on #items th.mcol { color: #a35a00; }
+#items .mc { display: inline-flex; align-items: center; gap: 2px; }
+#items .mc.zero { opacity: .45; }
+#items .mc-pick { padding: 3px 8px; font-size: 12px; border: 1px solid #f0c27a; background: #fff; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+#items .mc-pick:hover { background: #fff1d6; }
+#items .mc-pick.on { background: #e6efff; border-color: var(--pri); color: var(--pri); font-weight: 600; }
+#items .mc button.small { padding: 2px 6px; }
+#items tr.m-on td { background: #eef4ff; }
+.manual.intable > .m-list { display: none; }
+/* Khung 3D xem kiện (góc dưới trái khung 3D) */
+.m-prev { position: absolute; left: 8px; bottom: 8px; width: 230px; z-index: 3; background: rgba(255,255,255,.96); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px 8px; box-shadow: 0 2px 10px rgba(0,0,0,.1); font-size: 12px; display: flex; flex-direction: column; gap: 4px; }
+.m-prev[hidden] { display: none; }
+.mp-h { display: flex; align-items: center; gap: 6px; font-size: 13px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mp-h i { flex: none; width: 14px; height: 14px; border-radius: 3px; border: 1px solid rgba(0,0,0,.25); }
+.mp-view { height: 150px; border-radius: 6px; background: linear-gradient(#f7f9fc, #e3e8ef); cursor: grab; overflow: hidden; }
+.mp-dim { color: var(--muted); line-height: 1.45; }
+.mp-dim b { color: var(--text); }
+.mp-flip { color: #a35a00; }
+.mp-rot { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 6px; border: 2px solid var(--pri); background: #eef4ff; color: var(--pri); border-radius: 8px; font-weight: 700; cursor: pointer; }
+.mp-rot span { font-size: 30px; line-height: 1; }
+.mp-rot small { font-size: 13px; }
+.mp-rot:hover:not(:disabled) { background: var(--pri); color: #fff; }
+.mp-rot:disabled { opacity: .4; cursor: not-allowed; border-color: var(--line); color: var(--muted); }
+@media (max-height: 760px) { .mp-view { height: 110px; } }
 .manual.mini > :not(.m-h):not(.m-hint) { display: none; }
 .manual.mini { width: 240px; }
 /* Ô số trong bảng kiện: bỏ nút tăng/giảm (vẫn dùng phím ↑ ↓) để đủ chỗ hiện số */

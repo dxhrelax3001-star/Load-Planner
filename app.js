@@ -190,6 +190,7 @@ function renderItems() {
     <tr data-i="${i}">
       <td><input type="color" data-k="color" value="${it.color}"></td>
       <td><input class="name" data-k="name" value="${esc(it.name)}"></td>
+      <td class="mcol"></td>
       <td><input type="number" class="dim" data-k="l" value="${it.l}" min="1"></td>
       <td><input type="number" class="dim" data-k="w" value="${it.w}" min="1"></td>
       <td><input type="number" class="dim" data-k="h" value="${it.h}" min="1"></td>
@@ -203,6 +204,7 @@ function renderItems() {
       <td><button class="del" title="Xoá">✕</button></td>
     </tr>`).join('');
   updateItemSum();
+  if (manual.on && result) renderManual();
 }
 function updateItemSum() {
   const n = project.items.reduce((s, it) => s + (+it.qty || 0), 0);
@@ -228,6 +230,10 @@ $('#items tbody').addEventListener('input', e => {
   else if (el.type === 'number') it[k] = el.value === '' ? 0 : +el.value;
   else it[k] = el.value;
   save(); updateItemSum();
+  // Đang xếp tay: đổi số lượng / tên thì cột "✋ còn …" cập nhật ngay
+  if (manual.on && result && inTable() && (k === 'qty' || k === 'name') && result.items[+tr.dataset.i]) {
+    result.items[+tr.dataset.i][k] = k === 'qty' ? (+it.qty || 0) : it.name; refresh(); return;
+  }
   if (k === 'color' && result) { buildScene(); renderLegend(); }
   else if (k !== 'color') markStale('kiện');
 });
@@ -527,6 +533,7 @@ function mixText(R = result) {
 }
 const shortName = s => String(s.name || '').replace(/^Cont(ainer)?\s*/i, '');
 $('#btnRun').onclick = () => {
+  if (manual.on && result) return autoRest(); // Xếp tay: nửa xếp tay, nửa máy tự xếp phần còn lại
   if (manualDirty && !confirm('Tính lại từ đầu sẽ bỏ các kiện đã xếp tay. Tiếp tục?')) return;
   runPlan(null);
 };
@@ -1391,11 +1398,12 @@ function savePlan() {
 }
 
 function toggleManual(on = !manual.on) {
+  let fresh = false;
   if (on && !result) {
     const items = normItems();
     if (!items.some(it => it.qty > 0)) return toast('Hãy nhập danh sách kiện trước.');
     result = wrapResult({ strategy: 'Xếp tay', containers: [{ boxes: [] }], unplaced: {}, totalUnits: 0, items, base: contInfo(), ms: 0 });
-    current = 0;
+    current = 0; fresh = true;
   } else if (on) {
     // lấy số lượng / thuộc tính mới nhất từ bảng kiện (giữ nguyên thứ tự loại)
     const items = normItems();
@@ -1405,8 +1413,12 @@ function toggleManual(on = !manual.on) {
   manual.on = on; manual.sel = -1; cancelPick(false);
   $('#btnManual').classList.toggle('active', on);
   $('#manual').hidden = !on;
+  if (!on) { document.body.classList.remove('manual-on'); $('#mPrev').hidden = true; }
+  $('#btnRun').textContent = on ? '⚡ Tự xếp phần còn lại (giữ kiện đã xếp tay)' : '⚡ Tính toán xếp hàng';
+  $('#btnRun').title = on ? 'Giữ nguyên các kiện đã đặt trong cont, máy tự xếp số kiện còn lại. Muốn tính lại từ đầu: tắt Xếp tay rồi bấm lại.' : '';
   if (result) refresh();
-  if (on) toast('Chế độ xếp tay: chọn loại kiện ở khung bên phải rồi click vào cont để đặt.', 4000);
+  if (fresh) setView('iso'); // cont trống mới tạo: căn góc nhìn cho thấy cả cont
+  if (on) toast(inTable() ? 'Chế độ xếp tay: bấm ✋ ở cột "Xếp tay" trong bảng kiện rồi click vào cont để đặt. Phần còn lại bấm ⚡ để máy tự xếp.' : 'Chế độ xếp tay: chọn loại kiện ở khung bên phải rồi click vào cont để đặt.', 5000);
 }
 $('#btnManual').onclick = () => toggleManual();
 
@@ -1424,6 +1436,19 @@ function renderManual() {
         <button class="small" data-pm="+" title="Đặt thêm 1 kiện vào chỗ trống tốt nhất của cont đang xem (Shift: 10 kiện)" ${rem[t] <= 0 ? 'disabled' : ''}>＋</button>
       </span>
     </div>` : '').join('');
+  // Cột "✋ Xếp tay" trong bảng kiện bên trái: nửa dòng là số liệu kiện, nửa dòng là xếp tay
+  const tbl = inTable();
+  document.body.classList.toggle('manual-on', tbl);
+  $('#manual').classList.toggle('intable', tbl);
+  if (tbl) document.querySelectorAll('#items tbody tr').forEach(tr => {
+    const t = +tr.dataset.i, it = result.items[t], td = tr.querySelector('td.mcol'); if (!td || !it) return;
+    const on = manual.pick && !manual.pick.from && manual.pick.t === t;
+    tr.classList.toggle('m-on', !!on);
+    td.innerHTML = it.qty ? `<span class="mc ${rem[t] <= 0 ? 'zero' : ''}">
+      <button class="mc-pick ${on ? 'on' : ''}" title="${rem[t] > 0 ? 'Bấm để cầm kiện này đặt vào cont' : 'Đã xếp hết'}">✋ còn <b>${rem[t]}</b>/${it.qty}</button>
+      <button class="small" data-pm="-" title="Bỏ 1 kiện loại này khỏi cont đang xem (Shift: 10 kiện)">－</button><button class="small" data-pm="+" title="Đặt thêm 1 kiện vào chỗ trống tốt nhất của cont đang xem (Shift: 10 kiện)" ${rem[t] <= 0 ? 'disabled' : ''}>＋</button></span>` : '';
+  });
+  updPrev();
   const c = curC(), b = c?.boxes[manual.sel], many = selList();
   const clip = manual.clip ? `<div class="m-clip">📋 Đang copy ${manual.clip.boxes.length} kiện — <b>Ctrl+V</b> để dán${manual.gpick ? ' (đang dán: click để đặt, R xoay nhóm, Esc thôi)' : ''}</div>` : '';
   $('#mSel').hidden = !b && many.length < 2 && !clip;
@@ -1453,10 +1478,108 @@ function updHint() {
   else if (p?.from) h = `✥ Đang di chuyển kiện: click chỗ mới hoặc ${k('Enter')} · ${k('R')} xoay · ${k('Esc')} huỷ`;
   else if (p) h = `<b>${esc(result.items[p.t].name)}</b>: ${k('Enter')} đặt · click cont = chỗ khác · ${k('R')} xoay · ${k('G')} gợi ý · ${k('Esc')} thôi`;
   else if (many) h = `Đã chọn ${many} kiện: ${many === 1 ? `${k('M')} di chuyển · ${k('R')} xoay · ` : ''}${k('Del')} xoá · ${k('Ctrl+C')} copy · ${k('Esc')} bỏ chọn`;
-  else h = `👇 Bấm 1 loại kiện bên dưới để bắt đầu đặt · click kiện trong cont để chọn · ${k('Shift')}+kéo để quét chọn nhiều`;
+  else h = `${inTable() ? '👈 Bấm <b>✋ còn …</b> ở bảng kiện bên trái' : '👇 Bấm 1 loại kiện bên dưới'} để bắt đầu đặt · click kiện trong cont để chọn · ${k('Shift')}+kéo để quét chọn nhiều`;
   if (nBad) h += `<div class="m-bad">⚠ ${nBad} kiện đặt tạm sai (tô đỏ) <button class="small" id="mGoBad" title="Chọn kiện sai đầu tiên để xoay (R) / di chuyển (M)">Chọn kiện sai</button></div>`;
   el.innerHTML = h;
 }
+/* ---- Khung 3D nhỏ góc dưới trái: xem kiện đang cầm / đang chọn + quy cách + nút xoay to ----
+   Vẽ bằng canvas 2D (không tạo thêm WebGL để khỏi ảnh hưởng khung 3D chính); kéo chuột để xoay xem */
+const prev = { d: null, color: '#888', yaw: -0.65, pitch: 0.45, cv: null };
+function prevInit() {
+  if (prev.cv) return;
+  const cv = prev.cv = document.createElement('canvas'); $('#mpView').appendChild(cv);
+  let drag = null;
+  cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, yaw: prev.yaw, pitch: prev.pitch }; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', e => {
+    if (!drag) return;
+    prev.yaw = drag.yaw + (e.clientX - drag.x) * 0.012;
+    prev.pitch = Math.max(-1.4, Math.min(1.4, drag.pitch + (e.clientY - drag.y) * 0.012));
+    prevDraw();
+  });
+  cv.addEventListener('pointerup', () => { drag = null; });
+}
+function shade(hex, k) {
+  const n = parseInt(String(hex).replace('#', ''), 16);
+  const f = v => Math.max(0, Math.min(255, Math.round(v * k)));
+  return `rgb(${f(n >> 16 & 255)},${f(n >> 8 & 255)},${f(n & 255)})`;
+}
+function prevDraw() {
+  const cv = prev.cv, el = $('#mpView'); if (!cv || !prev.d || $('#mPrev').hidden) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1), W = el.clientWidth || 210, H = el.clientHeight || 150;
+  cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const [l, w, h] = prev.d, s = Math.max(l, w, h);
+  const hx = l / s / 2, hy = h / s / 2, hz = w / s / 2; // x = dài, y = cao, z = rộng
+  const cy = Math.cos(prev.yaw), sy = Math.sin(prev.yaw), cp = Math.cos(prev.pitch), sp = Math.sin(prev.pitch);
+  const rot = ([x, y, z]) => { const x1 = x * cy + z * sy, z1 = -x * sy + z * cy; return [x1, y * cp - z1 * sp, y * sp + z1 * cp]; };
+  const V = []; for (const a of [-1, 1]) for (const b of [-1, 1]) for (const c of [-1, 1]) V.push([a * hx, b * hy, c * hz]);
+  const R = V.map(rot);
+  // khung vừa ô vẽ (chừa lề cho nhãn kích thước)
+  const xs = R.map(p => p[0]), ys = R.map(p => p[1]);
+  const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), 0.01);
+  const k = Math.min(W - 70, H - 46) / span, ox = W / 2 - (Math.max(...xs) + Math.min(...xs)) / 2 * k, oy = H / 2 + (Math.max(...ys) + Math.min(...ys)) / 2 * k;
+  const P = p => [ox + p[0] * k, oy - p[1] * k];
+  const idx = (a, b, c) => ((a > 0) << 2) | ((b > 0) << 1) | (c > 0);
+  const faces = [ // [4 đỉnh, pháp tuyến]
+    [[idx(1, -1, -1), idx(1, 1, -1), idx(1, 1, 1), idx(1, -1, 1)], [1, 0, 0]], [[idx(-1, -1, -1), idx(-1, -1, 1), idx(-1, 1, 1), idx(-1, 1, -1)], [-1, 0, 0]],
+    [[idx(-1, 1, -1), idx(-1, 1, 1), idx(1, 1, 1), idx(1, 1, -1)], [0, 1, 0]], [[idx(-1, -1, -1), idx(1, -1, -1), idx(1, -1, 1), idx(-1, -1, 1)], [0, -1, 0]],
+    [[idx(-1, -1, 1), idx(1, -1, 1), idx(1, 1, 1), idx(-1, 1, 1)], [0, 0, 1]], [[idx(-1, -1, -1), idx(-1, 1, -1), idx(1, 1, -1), idx(1, -1, -1)], [0, 0, -1]],
+  ];
+  const L = [0.35, 0.85, 0.4], ln = Math.hypot(...L);
+  g.lineJoin = 'round';
+  for (const [f, nrm] of faces) {
+    const n = rot(nrm); if (n[2] <= 0.001) continue; // chỉ vẽ mặt hướng về người xem
+    const lit = 0.55 + 0.5 * Math.max(0, (n[0] * L[0] + n[1] * L[1] + n[2] * L[2]) / ln);
+    g.beginPath(); f.forEach((vi, j) => { const [x, y] = P(R[vi]); j ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath();
+    g.fillStyle = shade(prev.color, lit); g.fill();
+    g.strokeStyle = '#111'; g.lineWidth = 1.3; g.stroke();
+  }
+  // nhãn kích thước: mỗi trục chọn cạnh nằm ngoài cùng (thấp nhất / phải nhất trên màn hình)
+  const C = P([0, 0, 0]);
+  const label = (axis, text) => {
+    let best = null;
+    for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) {
+      const a = V[i], b = V[j], diff = [0, 1, 2].filter(q => a[q] !== b[q]);
+      if (diff.length !== 1 || diff[0] !== axis) continue;
+      const m = P(rot([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]));
+      const sc = axis === 1 ? m[0] : m[1] + Math.abs(m[0] - C[0]) * 0.2;
+      if (!best || sc > best.sc) best = { m, sc };
+    }
+    let dx = best.m[0] - C[0], dy = best.m[1] - C[1]; const dl = Math.hypot(dx, dy) || 1; dx /= dl; dy /= dl;
+    const x = best.m[0] + dx * 16, y = best.m[1] + dy * 12;
+    g.font = 'bold 12px Arial, sans-serif'; const tw = g.measureText(text).width + 10;
+    const bx = Math.max(1, Math.min(W - tw - 1, x - tw / 2)), by = Math.max(1, Math.min(H - 19, y - 9));
+    g.fillStyle = 'rgba(255,255,255,.95)'; g.strokeStyle = '#1d2733'; g.lineWidth = 1;
+    g.fillRect(bx, by, tw, 18); g.strokeRect(bx + .5, by + .5, tw - 1, 17);
+    g.fillStyle = '#14243a'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, bx + tw / 2, by + 9.5);
+  };
+  label(0, `Dài ${l}`); label(2, `Rộng ${w}`); label(1, `Cao ${h}`);
+}
+/** Cập nhật khung xem: kiện đang cầm (theo hướng xoay hiện tại) hoặc 1 kiện đang chọn trong cont */
+function updPrev() {
+  const box = $('#mPrev'); if (!box) return;
+  const p = manual.pick, c = curC(), many = selList().length;
+  let t = -1, d = null, oi = '', n = 1;
+  if (manual.on && result && p) { t = p.t; d = p.oris[p.oi]; oi = `${p.oi + 1}/${p.oris.length}`; n = p.oris.length; }
+  else if (manual.on && result && !manual.gpick && many < 2 && c?.boxes[manual.sel]) {
+    const b = c.boxes[manual.sel], oris = orientations(result.items[b.t]); t = b.t; d = [b.l, b.w, b.h]; n = oris.length;
+    oi = `${oris.findIndex(o => o[0] === b.l && o[1] === b.w && o[2] === b.h) + 1}/${n}`;
+  }
+  if (!d) { box.hidden = true; return; }
+  const it = result.items[t];
+  box.hidden = false;
+  $('#mpCol').style.background = colorOf(t);
+  $('#mpName').textContent = it.name + (p?.from ? ' (đang di chuyển)' : p ? '' : ' (đang chọn)');
+  $('#mpName').title = it.name;
+  $('#mpDim').innerHTML = `Quy cách: <b>${it.l} × ${it.w} × ${it.h}</b> mm · ${it.weight} kg<br>Hướng đặt <b>${oi}</b>: D ${d[0]} · R ${d[1]} · C ${d[2]}${d[2] === it.h ? '' : ' <span class="mp-flip">(lật nghiêng)</span>'}`;
+  $('#mpRot').disabled = n < 2;
+  $('#mpRot').title = n < 2 ? 'Kiện này không cho phép xoay' : 'Xoay kiện sang hướng đặt kế tiếp (phím R)';
+  prevInit();
+  prev.d = d; prev.color = colorOf(t);
+  prevDraw();
+}
+new ResizeObserver(() => prevDraw()).observe($('#mpView'));
+$('#mpRot').onclick = () => { rotateAction(); updPrev(); };
 $('#mHint').addEventListener('click', e => {
   if (e.target.id !== 'mGoBad') return;
   const c = curC(), i = c ? c.boxes.findIndex(b => b.bad) : -1; if (i < 0) return;
@@ -1475,9 +1598,16 @@ $('#mSelAll').onclick = () => { cancelPick(false); manual.setMulti(new Set(curC(
 $('#mCopy').onclick = () => copySel(false);
 $('#mCut').onclick = () => copySel(true);
 $('#mPaste').onclick = () => { if (manual.gpick) { const fc = manual.gpick.fromCut; cancelPaste(); if (fc) { manual.clip = null; undo(); } renderManual(); } else startPaste(false); };
-$('#mList').onclick = async e => {
-  const el = e.target.closest('.m-item'); if (!el) return;
-  const t = +el.dataset.t;
+$('#mList').onclick = e => { const el = e.target.closest('.m-item'); if (el) manualItemClick(e, +el.dataset.t); };
+// Bảng kiện bên trái: cột "✋ Xếp tay" (còn …/tổng, －, ＋) khi đang bật Xếp tay
+$('#items tbody').addEventListener('click', e => {
+  const td = e.target.closest('td.mcol'); if (!td || !manual.on || !result || !inTable()) return;
+  const t = +td.closest('tr').dataset.i; if (!result.items[t]) return;
+  manualItemClick(e, t);
+});
+/** Bảng kiện dùng chung chỉ số loại với phương án (không gom pallet) → chọn kiện xếp tay ngay trên bảng kiện */
+const inTable = () => !!result && !result.items.some(it => it.pallet) && result.items.length >= project.items.length;
+async function manualItemClick(e, t) {
   const pm = e.target.closest('button[data-pm]');
   if (pm) {
     const n = e.shiftKey ? 10 : 1, name = result.items[t].name;
@@ -1496,7 +1626,7 @@ $('#mList').onclick = async e => {
   if (manual.pick && !manual.pick.from && manual.pick.t === t) return; // đang cầm sẵn loại này — giữ nguyên (Esc để huỷ)
   if (remainingByType()[t] <= 0) return toast('Loại kiện này đã xếp hết.');
   startPick(t);
-};
+}
 $('#mSel').onclick = e => {
   const a = e.target.dataset.a;
   if (a === 'move') moveSel(); else if (a === 'rot') rotateAction(); else if (a === 'del') deleteSel();
@@ -1566,10 +1696,15 @@ $('#mSeq').onclick = () => {
   const c = curC(); if (!c?.boxes.length) return;
   pushUndo(); c.boxes = resequence(c.boxes); manual.sel = -1; afterEdit(); toast('Đã sắp lại trình tự: từ trong ra cửa, từ dưới lên.');
 };
-$('#mAuto').onclick = () => {
+/** Giữ nguyên các kiện đã đặt, máy tự xếp phần còn lại */
+function autoRest() {
+  if (inTable()) { // lấy số lượng / thuộc tính mới nhất từ bảng kiện
+    const items = normItems(), maxT = Math.max(-1, ...result.containers.flatMap(c => c.boxes.map(b => b.t)));
+    if (items.length > maxT) result.items = items;
+  }
   if (!remainingByType().some(n => n > 0)) return toast('Đã xếp hết kiện, không còn gì để tự xếp.');
   cancelPick(); runPlan(true);
-};
+}
 
 /** Trình tự xếp hợp lý: kiện chỉ được xếp sau các kiện đỡ nó; ưu tiên trong cùng (X nhỏ), thấp, bên trái */
 function resequence(boxes) {
@@ -1953,6 +2088,7 @@ function rotateAction() {
     else if (lastMove) updateGhost(lastMove);
     syncPosPanel();
     showSugs();
+    updPrev();
     return;
   }
   const c = curC(); if (manual.sel < 0 || !c) return;

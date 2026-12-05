@@ -335,7 +335,9 @@
 <section id="xep-tay">
   <a class="top" href="#">↑ Lên đầu</a>
   <h2>9. Xếp tay</h2>
-  <p>Bấm <span class="t">✋ Xếp tay</span> (trên khung 3D). Khung <b>Xếp tay</b> mở bên phải với danh sách loại kiện (còn bao nhiêu / tổng), nút <b>＋ / －</b> để tăng / giảm số lượng loại kiện. Có thể xếp tay từ đầu (cont trống) hoặc chỉnh lại phương án máy đã tính.</p>
+  <p>Bấm <span class="t">✋ Xếp tay</span> (trên khung 3D). Khung <b>Xếp tay</b> mở bên phải; <b>bảng kiện hàng bên trái</b> hiện thêm cột <b>✋ Xếp tay</b> (nền cam): ô <span class="t">✋ còn 43/121</span> = còn bao nhiêu / tổng — bấm để cầm loại kiện đó; nút <b>－ / ＋</b> bỏ / đặt nhanh 1 kiện (giữ <span class="k">Shift</span>: 10 kiện). Có thể xếp tay từ đầu (cont trống) hoặc chỉnh lại phương án máy đã tính.</p>
+  <div class="box tip"><b>Nửa xếp tay, nửa máy tự xếp</b>Khi đang bật Xếp tay, nút xanh dưới bảng kiện đổi thành <span class="t run">⚡ Tự xếp phần còn lại (giữ kiện đã xếp tay)</span>: đặt tay một phần kiện (ví dụ 78/121 Kiện B), bấm nút này → máy giữ nguyên các kiện đã đặt và tự xếp số còn lại. Muốn tính lại từ đầu: tắt <span class="t">✋ Xếp tay</span> rồi bấm <span class="t run">⚡ Tính toán xếp hàng</span>.</div>
+  <div class="box tip"><b>Khung xem kiện (góc dưới trái khung 3D)</b>Khi đang cầm hoặc chọn 1 kiện: hiện hình 3D của kiện theo hướng đặt hiện tại, kèm <b>quy cách</b> (Dài × Rộng × Cao, kg) và hướng đặt (vd 2/6). Kéo chuột trong khung để xoay xem. Nút to <span class="t">⟳ Xoay kiện (R)</span> đổi sang hướng đặt kế tiếp.</div>
   <div class="box tip"><b>Mẹo</b>Nên dùng góc nhìn <span class="t">Trên</span> khi đặt kiện để dễ canh vị trí.</div>
   <ul>
     <li><b>Dòng hướng dẫn</b> (ô xanh nhạt đầu khung Xếp tay) luôn cho biết đang ở bước nào và bấm phím gì tiếp theo — không cần nhớ phím tắt.</li>
@@ -345,10 +347,10 @@
 
   <h3 id="dat-kien">Đặt kiện</h3>
   <ol>
-    <li>Bấm vào 1 loại kiện trong danh sách → con trỏ "cầm" một <b>khối mờ</b>.</li>
+    <li>Bấm ô <span class="t">✋ còn …</span> của 1 loại kiện trong bảng kiện → con trỏ "cầm" một <b>khối mờ</b>.</li>
     <li>Rê chuột vào cont: khối mờ <b>xanh</b> = đặt được, <b>đỏ</b> = chưa hợp lệ (vướng kiện khác, thiếu đỡ, quá tải…). Khối tự hút sát vách và cạnh kiện bên cạnh, tự rơi xuống mặt đỡ.</li>
     <li><b>Click</b> để đặt. Vẫn đang cầm loại kiện đó → click tiếp để đặt kiện sau.</li>
-    <li><span class="k">R</span> để xoay sang hướng khác, <span class="k">Esc</span> để thôi cầm.</li>
+    <li><span class="k">R</span> (hoặc nút to <span class="t">⟳ Xoay kiện</span>) để xoay sang hướng khác, <span class="k">Esc</span> để thôi cầm.</li>
   </ol>
   <div class="box tip"><b>Đặt nhanh: chỉ cần bấm Enter</b>Khi tích <b>Tự gợi ý chỗ kế tiếp</b> (mặc định bật): vừa chọn loại kiện là khối mờ đã nằm sẵn ở chỗ trống tốt nhất (sâu nhất, thấp nhất); bấm <span class="k">Enter</span> để đặt, khối mờ tự nhảy sang chỗ kế tiếp — bấm <span class="k">Enter</span> liên tục để xếp. Hết loại kiện đó thì tự chuyển sang loại còn lại tiếp theo trong danh sách. Muốn đặt chỗ khác: rê chuột vào cont, khối mờ lại chạy theo chuột.</div>
   <p><b>Khung 📍 Vị trí đặt</b> (hiện khi đang cầm kiện):</p>
@@ -379,9 +381,9 @@
 
   <h3 id="nhieu-kien">Chọn nhiều, copy / cắt / dán</h3>
   <ol>
-    <li>Chọn nhiều kiện: <span class="k">Ctrl</span> / <span class="k">Shift</span> + click từng kiện, <b>giữ <span class="k">Shift</span> + kéo chuột</b> quét vùng, hoặc <span class="t">☑ Chọn hết</span> (<span class="k">Ctrl</span>+<span class="k">A</span>).</li>
-    <li><span class="t">⧉ Copy</span> (<span class="k">Ctrl</span>+<span class="k">C</span>) giữ nguyên chỗ cũ · <span class="t">✂ Cắt</span> (<span class="k">Ctrl</span>+<span class="k">X</span>) nhấc cả nhóm đi.</li>
-    <li><span class="t">📋 Dán</span> (<span class="k">Ctrl</span>+<span class="k">V</span>): rê chuột tới chỗ muốn đặt (hoặc dùng nút <span class="plus">+</span>), click để đặt. <span class="k">R</span> xoay cả nhóm 90°. Sau khi copy có thể click dán liên tục nhiều lần; <span class="k">Esc</span> để thôi.</li>
+    <li>Chọn nhiều kiện: <span class="k">Ctrl</span> / <span class="k">Shift</span> + click từng kiện, <b>giữ <span class="k">Shift</span> + kéo chuột</b> quét vùng, hoặc <span class="k">Ctrl</span>+<span class="k">A</span> chọn hết.</li>
+    <li><span class="k">Ctrl</span>+<span class="k">C</span> copy (giữ nguyên chỗ cũ) · <span class="k">Ctrl</span>+<span class="k">X</span> cắt (nhấc cả nhóm đi).</li>
+    <li><span class="k">Ctrl</span>+<span class="k">V</span> dán: rê chuột tới chỗ muốn đặt (hoặc dùng nút <span class="plus">+</span>), click để đặt. <span class="k">R</span> xoay cả nhóm 90°. Sau khi copy có thể click dán liên tục nhiều lần; <span class="k">Esc</span> để thôi.</li>
     <li><span class="k">Delete</span> xoá cả nhóm đang chọn.</li>
   </ol>
   <p>Dán được sang container khác: copy → bấm tab cont khác → dán.</p>
@@ -394,7 +396,7 @@
     <tr><td>Xoá tất cả (trên thanh tab)</td><td>Xoá mọi container.</td></tr>
     <tr><td>🧹 Dọn</td><td>Bỏ hết kiện trong container đang xem.</td></tr>
     <tr><td>↻ Trình tự</td><td>Đánh lại thứ tự bước xếp: từ trong ra cửa, từ dưới lên.</td></tr>
-    <tr><td>⚡ Tự xếp phần còn lại</td><td>Giữ nguyên các kiện đã đặt tay, máy tự xếp các kiện còn lại.</td></tr>
+    <tr><td>⚡ Tự xếp phần còn lại (nút xanh dưới bảng kiện)</td><td>Giữ nguyên các kiện đã đặt tay, máy tự xếp các kiện còn lại.</td></tr>
   </table>
 </section>
 
