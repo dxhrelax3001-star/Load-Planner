@@ -2065,6 +2065,27 @@ function placeGhost(e) {
   else if (e) updateGhost(e);
   else syncPosPanel();
 }
+/** Phím Space: đặt tiếp 1 kiện cùng loại, cùng hướng đặt vào chỗ trống kế tiếp theo thứ tự
+ *  chiều rộng cont (Y) → chiều cao cont (Z) → chiều dài cont (X). Đang chọn 1 kiện trong cont (chưa cầm) thì lấy loại + hướng của kiện đó. */
+function spaceNext() {
+  let p = manual.pick;
+  if (!p) {
+    const b = curC()?.boxes[manual.sel];
+    if (!b) return toast('Hãy bấm ✋ chọn 1 loại kiện (hoặc click 1 kiện trong cont) rồi bấm Space.');
+    if (remainingByType()[b.t] <= 0) return toast('Loại kiện này đã xếp hết.');
+    const oi = Math.max(0, orientations(result.items[b.t]).findIndex(o => o[0] === b.l && o[1] === b.w && o[2] === b.h));
+    manual.sel = -1; startPick(b.t, null, oi); p = manual.pick; if (!p) return;
+    p.oi = oi;
+  }
+  if (p.from) return placeGhost(null); // đang di chuyển kiện: Space = đặt tại khối mờ
+  if (remainingByType()[p.t] <= 0) return toast('Loại kiện này đã xếp hết.');
+  const cand = bestSpot(p, p.oris[p.oi].join('x'));
+  if (!cand) return toast('Hết chỗ trống cho kiện này theo hướng đang đặt — bấm R để xoay, hoặc thêm cont.', 4000);
+  $('#mLock').checked = true;
+  setGhostAt(cand.x, cand.y);
+  if (p.reason) return toast('⛔ ' + p.reason);
+  placeGhost(null);
+}
 function warnForced(reason) {
   toast(`⚠ Đã đặt tạm (${reason}). Kiện đang được chọn — bấm R để xoay cho vừa, M để di chuyển.`, 5000);
 }
@@ -2366,6 +2387,7 @@ document.addEventListener('keydown', e => {
     if (k === 'enter') { e.preventDefault(); placeGhost(null); return; }
     if (k === 'g') { suggestPos(); return; }
   }
+  if (k === ' ' && !mod && !manual.gpick) { e.preventDefault(); document.activeElement?.blur?.(); spaceNext(); return; }
   if (mod && k === 'c') { e.preventDefault(); copySel(false); return; }
   if (mod && k === 'x') { e.preventDefault(); copySel(true); return; }
   if (mod && k === 'v') { e.preventDefault(); startPaste(false); return; }
