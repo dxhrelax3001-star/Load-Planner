@@ -629,12 +629,14 @@ function showResult() {
   $('#tabs').innerHTML = R.containers.map((c, i) => `<span class="tab ${i === current ? 'active' : ''}" data-c="${i}" title="Xem container #${i + 1} — ${esc(specOf(c).name)} ${specOf(c).l}×${specOf(c).w}×${specOf(c).h}">#${i + 1} <b class="tab-t">${esc(shortName(specOf(c)))}</b> · ${c.boxes.length} kiện<i class="tab-x" data-del="${i}" title="Xoá container #${i + 1}">✕</i></span>`).join('')
     + `<span class="tab tab-add" data-add="1" title="Thêm 1 container trống">＋ Cont</span>`
     + (R.containers.some(c => !c.boxes.length) && R.containers.length > 1 ? `<span class="tab tab-clear" data-empty="1" title="Xoá các container không có kiện nào">🧹 Xoá cont trống</span>` : '')
+    + (R.containers[current]?.boxes.length ? `<span class="tab tab-clear" data-clean="1" title="Bỏ hết kiện trong container đang xem (#${current + 1}), giữ lại cont trống — hoàn tác được bằng Ctrl+Z">🧹 Dọn</span>` : '')
     + `<span class="tab tab-clear" data-clearall="1" title="Xoá tất cả container và kiện đã xếp (hoàn tác được bằng Ctrl+Z)">🗑 Xoá tất cả</span>`;
   $('#tabs').onclick = e => {
     const del = e.target.closest('[data-del]');
     if (del) return deleteContainer(+del.dataset.del);
     if (e.target.closest('[data-add]')) return showAddMenu(e.target.closest('[data-add]'));
     if (e.target.closest('[data-clearall]')) return deleteAllContainers();
+    if (e.target.closest('[data-clean]')) return $('#mClear').onclick();
     if (e.target.closest('[data-empty]')) return deleteEmptyContainers();
     const b = e.target.closest('[data-c]'); if (!b) return;
     current = +b.dataset.c; manual.sel = -1; cancelPick(true, true);
