@@ -2593,4 +2593,5 @@ function loadPlan() {
   result = wrapResult({ ...p, base: p.base || p.container, container: undefined, unplaced: {}, totalUnits: 0, ms: 0 });
   manualDirty = !!p.manualDirty; current = 0;
   refresh();
+  setView('iso'); // mở web / mở dự án: căn góc nhìn 3D cho thấy trọn cont
 }
