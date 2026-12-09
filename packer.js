@@ -213,6 +213,7 @@ function expand(items) {
 
 function sortUnits(units, cmp) {
   return [...units].sort((a, b) =>
+    (a.dropFirst ? 1 : 0) - (b.dropFirst ? 1 : 0) ||  // kiện đánh dấu "rớt" xếp sau cùng → hết chỗ thì bị bỏ lại trước
     (a.priority || 1) - (b.priority || 1) ||        // ưu tiên nhỏ xếp trước (vào sâu bên trong)
     (b.floorOnly ? 1 : 0) - (a.floorOnly ? 1 : 0) || // kiện chỉ đặt sàn xếp trước
     (b.stackable ? 1 : 0) - (a.stackable ? 1 : 0) ||   // kiện không chịu chồng xếp sau (nằm trên cùng)

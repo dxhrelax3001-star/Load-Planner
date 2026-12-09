@@ -200,6 +200,7 @@ function renderItems() {
       <td class="c"><input type="checkbox" data-k="stackable" ${it.stackable ? 'checked' : ''}></td>
       <td><input type="number" class="ml" data-k="maxLoad" value="${it.maxLoad || ''}" min="0" placeholder="∞"></td>
       <td class="c"><input type="checkbox" data-k="floorOnly" ${it.floorOnly ? 'checked' : ''}></td>
+      <td class="c"><input type="checkbox" data-k="dropFirst" ${it.dropFirst ? 'checked' : ''}></td>
       <td><input type="number" class="pr" data-k="priority" value="${it.priority}" min="1"></td>
       <td><button class="del" title="Xoá">✕</button></td>
     </tr>`).join('');
