@@ -392,3 +392,6 @@ body.manual-on #items th.mcol { color: #a35a00; }
 .sb-chip.none { background:#f1f1f1; color:#999; text-decoration:line-through; }
 #items input.setn { width:90px; }
 #items tr.off td { opacity:.4; } #items tr.off td:first-child, #items tr.off td:nth-child(2), #items tr.off td:nth-child(3) { opacity:1; }
+#items input.per { width:52px; }
+.sb-item { display:inline-flex; align-items:center; gap:3px; }
+.sb-n { font-size:12px; color:#555; } .sb-n input { width:46px; padding:1px 3px; }
