@@ -627,6 +627,7 @@ function runPlan(fixed) {
   worker.onmessage = e => {
     $('#busy').hidden = true; $('#btnRun').disabled = false; worker.terminate(); worker = null;
     if (!e.data.ok) { console.error(e.data.error); toast('Lỗi tính toán: ' + e.data.error.split('\n')[0], 5000); return done({ ok: false, error: e.data.error.split('\n')[0] }); }
+    if (e.data.setInfo?.length) toast('📦 Xếp trọn set: ' + e.data.setInfo.map(s => `${s.set} ${s.got}/${s.want} set`).join(' · '), 6000);
     if (fixed) pushUndo();
     else { manual.undo = []; manual.redo = []; manualDirty = false; }
     result = wrapResult({ ...e.data, items: e.data.extraItems?.length ? items.concat(e.data.extraItems) : items, base: cinfo, ms: performance.now() - t0 });

@@ -5,20 +5,66 @@ const PAL_COLOR = '#b08350';
 self.onmessage = e => {
   const { items, container, fleet, opt, fixed } = e.data;
   try {
-    if (opt.pallet && !(fixed && fixed.length)) return self.postMessage(planWithPallets(items, fleet || container, opt));
-    const r = plan(items, fleet || container, opt, fixed || []);
-    // Bỏ tham chiếu vòng / dữ liệu thừa trước khi gửi về
-    const containers = r.containers.map(c => ({
-      spec: c.spec,
-      boxes: c.boxes.map(b => ({ x: b.x, y: b.y, z: b.z, l: b.l, w: b.w, h: b.h, step: b.step, t: b.unit.typeIndex, loadOn: b.loadOn })),
-    }));
-    const unplaced = {};
-    r.unplaced.forEach(u => { unplaced[u.typeIndex] = (unplaced[u.typeIndex] || 0) + 1; });
-    self.postMessage({ ok: true, strategy: r.strategy, containers, unplaced, totalUnits: r.totalUnits });
+    self.postMessage(solve(items, container, fleet, opt, fixed || []));
   } catch (err) {
     self.postMessage({ ok: false, error: String(err && err.stack || err) });
   }
 };
+
+/** Một lần xếp với danh sách kiện `its` (có / không pallet) → kết quả gửi về giao diện */
+function runOnce(its, container, fleet, opt, fixed) {
+  if (opt.pallet && !(fixed && fixed.length)) return planWithPallets(its, fleet || container, opt);
+  const r = plan(its, fleet || container, opt, fixed || []);
+  // Bỏ tham chiếu vòng / dữ liệu thừa trước khi gửi về
+  const containers = r.containers.map(c => ({
+    spec: c.spec,
+    boxes: c.boxes.map(b => ({ x: b.x, y: b.y, z: b.z, l: b.l, w: b.w, h: b.h, step: b.step, t: b.unit.typeIndex, loadOn: b.loadOn })),
+  }));
+  const unplaced = {};
+  r.unplaced.forEach(u => { unplaced[u.typeIndex] = (unplaced[u.typeIndex] || 0) + 1; });
+  return { ok: true, strategy: r.strategy, containers, unplaced, totalUnits: r.totalUnits };
+}
+
+/** Kiện theo set (cùng tên set, mỗi loại có SL/set = `per`): chỉ xếp TRỌN SET, tức số kiện từng loại trong cont luôn theo đúng tỉ lệ SL/set.
+ *  Xếp thử → đếm số set trọn vẹn xếp được → xếp lại chỉ với số set đó (phần kiện lẻ bị bỏ lại) → thử tăng thêm set nếu còn chỗ. */
+function solve(items, container, fleet, opt, fixed) {
+  const groups = new Map();
+  items.forEach((it, t) => { const k = String(it.set || '').trim(); if (k && (+it.qty || 0) > 0) { if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t); } });
+  const per = t => Math.max(1, Math.floor(+items[t].per || 1));
+  if (!groups.size || (fixed && fixed.length)) return runOnce(items, container, fleet, opt, fixed);
+
+  const placedOf = r => { const c = {}; r.containers.forEach(ct => ct.boxes.forEach(b => { if (b.t < items.length) c[b.t] = (c[b.t] || 0) + 1; })); return c; };
+  const fullSets = (c, ts) => Math.min(...ts.map(t => Math.floor((c[t] || 0) / per(t))));
+  const want = new Map([...groups].map(([k, ts]) => [k, Math.min(...ts.map(t => Math.floor(items[t].qty / per(t))))]));
+  const build = tgt => items.map((it, t) => {
+    const k = String(it.set || '').trim();
+    return k && tgt.has(k) ? { ...it, qty: per(t) * tgt.get(k) } : it;
+  });
+  const ok = (r, tgt) => [...groups].every(([k, ts]) => fullSets(placedOf(r), ts) >= tgt.get(k));
+  let tgt = new Map(want), r = runOnce(items, container, fleet, opt, fixed), guard = 0;
+  // 1) hạ số set xuống mức xếp trọn được
+  while (!ok(r, tgt) && guard++ < 30) {
+    const c = placedOf(r);
+    for (const [k, ts] of groups) tgt.set(k, Math.min(tgt.get(k), fullSets(c, ts)));
+    r = runOnce(build(tgt), container, fleet, opt, fixed);
+    if (!ok(r, tgt)) for (const [k, ts] of groups) if (fullSets(placedOf(r), ts) < tgt.get(k)) tgt.set(k, Math.max(0, tgt.get(k) - 1));
+  }
+  // 2) còn chỗ thì thử thêm set (tối đa tới số set yêu cầu)
+  for (const [k] of groups) {
+    for (let i = 0; i < 12 && tgt.get(k) < want.get(k); i++) {
+      const t2 = new Map(tgt); t2.set(k, tgt.get(k) + 1);
+      const r2 = runOnce(build(t2), container, fleet, opt, fixed);
+      if (!ok(r2, t2)) break;
+      tgt = t2; r = r2;
+    }
+  }
+  // Kiện đã đặt đúng theo set; phần SL lẻ / set không xếp trọn được tính là chưa xếp
+  const c = placedOf(r), unplaced = { ...r.unplaced };
+  for (const ts of groups.values()) ts.forEach(t => { const u = Math.max(0, items[t].qty - (c[t] || 0)); if (u) unplaced[t] = u; else delete unplaced[t]; });
+  const runQty = build(tgt).reduce((s, it) => s + (+it.qty || 0), 0), allQty = items.reduce((s, it) => s + (+it.qty || 0), 0);
+  return { ...r, unplaced, totalUnits: r.totalUnits + (allQty - runQty),
+    setInfo: [...groups.keys()].map(k => ({ set: k, got: tgt.get(k), want: want.get(k) })) };
+}
 
 /** Giai đoạn 1: gom kiện lên pallet · Giai đoạn 2: xếp pallet (coi như 1 khối) + kiện rời vào cont,
  *  rồi bung từng pallet thành tấm pallet + các kiện trên nó để hiển thị / xếp tay / xuất báo cáo như bình thường. */
