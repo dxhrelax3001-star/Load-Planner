@@ -49,13 +49,13 @@ function solve(items, container, fleet, opt, fixed) {
     r = runOnce(build(tgt), container, fleet, opt, fixed);
     if (!ok(r, tgt)) for (const [k, ts] of groups) if (fullSets(placedOf(r), ts) < tgt.get(k)) tgt.set(k, Math.max(0, tgt.get(k) - 1));
   }
-  // 2) còn chỗ thì thử thêm set (tối đa tới số set yêu cầu)
+  // 2) còn chỗ thì tăng số set bằng tìm nhị phân giữa mức đã xếp được và số set yêu cầu
   for (const [k] of groups) {
-    for (let i = 0; i < 12 && tgt.get(k) < want.get(k); i++) {
-      const t2 = new Map(tgt); t2.set(k, tgt.get(k) + 1);
+    let lo = tgt.get(k), hi = want.get(k);
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2), t2 = new Map(tgt); t2.set(k, mid);
       const r2 = runOnce(build(t2), container, fleet, opt, fixed);
-      if (!ok(r2, t2)) break;
-      tgt = t2; r = r2;
+      if (ok(r2, t2)) { lo = mid; tgt = t2; r = r2; } else hi = mid - 1;
     }
   }
   // Kiện đã đặt đúng theo set; phần SL lẻ / set không xếp trọn được tính là chưa xếp
