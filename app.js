@@ -185,7 +185,6 @@ function initContainer() {
 
 /* ================== Bảng kiện hàng ================== */
 function renderItems() {
-  syncSetQty();
   const tb = $('#items tbody');
   tb.innerHTML = project.items.map((it, i) => `
     <tr data-i="${i}">
@@ -197,7 +196,8 @@ function renderItems() {
       <td><input type="number" class="dim" data-k="l" value="${it.l}" min="1"></td>
       <td><input type="number" class="dim" data-k="w" value="${it.w}" min="1"></td>
       <td><input type="number" class="dim" data-k="h" value="${it.h}" min="1"></td>
-      <td><input type="number" class="qty" data-k="qty" value="${it.qty}" min="0" ${setOf(it) ? 'disabled title="Tự tính = SL/set × số set (đổi ở thanh Set)"' : ''}></td>
+      <td><input type="number" class="qty" data-k="qty" value="${it.qty}" min="0"></td>
+      <td class="lcol"></td>
       <td class="pcol"></td>
       <td><input type="number" data-k="weight" value="${it.weight}" min="0" step="0.1"></td>
       <td><select data-k="rotate" title="${ROT_DESC[it.rotate] || ''}">${Object.entries(ROT_LABEL).map(([v, t]) => `<option value="${v}" title="${ROT_DESC[v]}" ${it.rotate === v ? 'selected' : ''}>${t}</option>`).join('')}</select></td>
@@ -208,16 +208,27 @@ function renderItems() {
       <td><input type="number" class="pr" data-k="priority" value="${it.priority}" min="1"></td>
       <td><button class="del" title="Xoá">✕</button></td>
     </tr>`).join('');
-  renderSetBar(); updateItemSum(); updatePlaced();
+  renderSetBar(); updateItemSum(); updateLoadCells(); updatePlaced();
   if (manual.on && result) renderManual();
 }
 /* ---- Chọn kiện theo set: it.set = tên set, it.off = set đang tắt (không đưa vào xếp, không xoá) ---- */
 const setOf = it => (it.set || '').trim();
-const qtyOf = it => it.off ? 0 : (+it.qty || 0);
-/** Kiện thuộc set: SL = (SL trong 1 set) × (số set chọn ở thanh Set) */
+/** SL đưa vào xếp: set tắt = 0; kiện thuộc set = SL/set × số set (không vượt SL đơn hàng); còn lại = SL đơn hàng. KHÔNG đổi cột SL. */
+const qtyOf = it => {
+  if (it.off) return 0;
+  const q = +it.qty || 0, k = setOf(it);
+  return k ? Math.min(q, (+it.per || 1) * setCount(k)) : q;
+};
 const setCount = k => { const n = project.setN && project.setN[k]; return n == null ? 1 : Math.max(0, +n || 0); };
-function syncSetQty() {
-  project.items.forEach(it => { const k = setOf(it); if (k) it.qty = (+it.per || 1) * setCount(k); });
+/** Cột "SL chọn": số kiện thực sự đưa vào xếp (chỉ hiện với kiện thuộc set) */
+function updateLoadCells() {
+  document.querySelectorAll('#items tbody tr').forEach(tr => {
+    const it = project.items[+tr.dataset.i], td = tr.querySelector('td.lcol'); if (!it || !td) return;
+    if (!setOf(it)) { td.textContent = ''; td.title = ''; return; }
+    const w = (+it.per || 1) * setCount(setOf(it)), q = qtyOf(it);
+    td.textContent = q; td.className = 'lcol' + (w > (+it.qty || 0) ? ' cap' : '');
+    td.title = w > (+it.qty || 0) ? `Set cần ${w} nhưng đơn hàng chỉ có ${it.qty} → chỉ xếp ${q}` : `${it.per || 1} × ${setCount(setOf(it))} set`;
+  });
 }
 function suggestSet(name) {
   const m = String(name || '').match(/^(.*?\bset\b[^-–]*?)\s*[-–]\s*\S/i);
@@ -246,9 +257,7 @@ function renderSetBar() {
 $('#setBar').addEventListener('input', e => {
   const k = e.target.dataset.setn; if (k == null) return;
   (project.setN ||= {})[k] = Math.max(0, Math.floor(+e.target.value) || 0);
-  syncSetQty();
-  document.querySelectorAll('#items tbody tr').forEach(tr => { const it = project.items[+tr.dataset.i]; if (it && setOf(it) === k) tr.querySelector('input.qty').value = it.qty; });
-  save(); updateItemSum(); updatePlaced(); markStale('kiện');
+  save(); updateItemSum(); updateLoadCells(); updatePlaced(); markStale('kiện');
 });
 $('#setBar').addEventListener('click', e => {
   const chip = e.target.closest('.sb-chip'), all = e.target.closest('#btnAllSets'), auto = e.target.closest('#btnAutoSet');
@@ -259,7 +268,7 @@ $('#setBar').addEventListener('click', e => {
   } else if (all) project.items.forEach(it => { it.off = false; });
   else if (auto) {
     let n = 0;
-    project.items.forEach(it => { if (!setOf(it)) { const s = suggestSet(it.name); if (s) { it.set = s; it.per = +it.qty || 1; n++; } } });
+    project.items.forEach(it => { if (!setOf(it)) { const s = suggestSet(it.name); if (s) { it.set = s; it.per = it.per || 1; n++; } } });
     toast(n ? `✨ Đã gán set cho ${n} loại kiện` : 'Không tìm thấy tên nào có dạng "… set … - …"');
   } else return;
   save(); renderItems(); markStale('kiện');
@@ -272,7 +281,7 @@ function updatePlaced() {
     const td = tr.querySelector('td.pcol'), it = project.items[+tr.dataset.i]; if (!td || !it) return;
     if (!result) { td.textContent = ''; td.className = 'pcol'; return; }
     if (it.off) { td.textContent = '—'; td.className = 'pcol'; td.title = 'Set đang tắt'; return; }
-    const n = cnt[+tr.dataset.i] || 0, q = +it.qty || 0;
+    const n = cnt[+tr.dataset.i] || 0, q = qtyOf(it);
     td.textContent = n; td.className = 'pcol ' + (n >= q ? 'ok' : 'miss');
     td.title = n >= q ? 'Đã xếp đủ' : `Còn ${q - n} kiện chưa xếp được`;
   });
@@ -303,10 +312,10 @@ $('#items tbody').addEventListener('input', e => {
   else it[k] = el.value;
   save(); updateItemSum();
   if (k === 'set') return; // xử lý ở sự kiện change (tránh vẽ lại bảng khi đang gõ)
-  if (k === 'per') { syncSetQty(); tr.querySelector('input.qty').value = it.qty; updateItemSum(); }
+  if (k === 'per' || k === 'qty') { updateLoadCells(); updatePlaced(); }
   // Đang xếp tay: đổi số lượng / tên thì cột "✋ còn …" cập nhật ngay
   if (manual.on && result && inTable() && (k === 'qty' || k === 'name') && result.items[+tr.dataset.i]) {
-    result.items[+tr.dataset.i][k] = k === 'qty' ? (+it.qty || 0) : it.name; refresh(); return;
+    result.items[+tr.dataset.i][k] = k === 'qty' ? qtyOf(it) : it.name; refresh(); return;
   }
   if (k === 'color' && result) { buildScene(); renderLegend(); }
   else if (k !== 'color') markStale('kiện');
@@ -315,7 +324,7 @@ $('#items tbody').addEventListener('change', e => {
   const el = e.target, tr = el.closest('tr'); if (!tr || el.dataset.k !== 'set') return;
   const it = project.items[+tr.dataset.i]; if (!it) return;
   if (!setOf(it)) { it.set = ''; save(); renderItems(); markStale('kiện'); return; }
-  it.per = +it.qty || 1;   // giữ nguyên tổng SL hiện có khi mới gán vào set
+  it.per = it.per || 1;
   save(); renderItems(); markStale('kiện');
 });
 $('#items tbody').addEventListener('click', e => {
