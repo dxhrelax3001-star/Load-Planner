@@ -303,8 +303,8 @@ const STD_CSS = `
 .sp .bn{font-size:15px;font-weight:700;margin:4px 0 2px}
 .sp .bi{font-size:11.5px;line-height:1.6}
 .sp .br{position:absolute;right:8px;top:6px;text-align:right;font-size:10px}
-.sp .bv{position:absolute;left:100px;width:${SP_W - 92 - 100 - 16}px;height:222px}
-.sp .bv.r{top:34px}.sp .bv.l{top:262px}
+.sp .bv{position:absolute;left:100px;width:${SP_W - 92 - 100 - 16}px;height:220px}
+.sp .bv.r{top:44px}.sp .bv.l{top:270px}
 .sp .bv span{position:absolute;top:-2px;font-style:italic;font-size:9px;color:#333}
 .sp .bv span{left:0}
 .sp .bv img{position:absolute;inset:10px 0 0 0;width:100%;height:calc(100% - 10px);object-fit:contain}
