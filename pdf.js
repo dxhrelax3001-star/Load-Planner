@@ -274,6 +274,7 @@ const CSS = `
 
 /* ================= Mẫu chuẩn (A4 dọc) — theo bố cục file báo cáo mẫu ================= */
 const SP_W = 794, SP_H = 1123; // A4 dọc @96dpi
+const BLK_H = 500; // mỗi bước xếp cao ~1/2 trang: 2 khung nhìn xếp dọc, to rõ (2 bước/trang)
 const STD_CSS = `
 .sp{width:${SP_W}px;height:${SP_H}px;background:#fff;color:#111;font:11px/1.3 Arial,sans-serif;padding:30px 46px 26px;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden}
 .sp .cr{font-style:italic;font-size:10px;margin-bottom:10px}
@@ -296,18 +297,17 @@ const STD_CSS = `
 .sp .pl td.c{text-align:left}.sp .pl td.n{text-align:center;width:22px}.sp .pl td.k{width:9px;padding:0}.sp .pl th.k{padding:0}
 .sp .pl .u td{border:none;border-bottom:1px solid #111;text-align:center;font-weight:700;font-size:10px}
 .sp .blks{border:1px solid #111;margin-top:22px}
-.sp .blk{position:relative;height:198px;border-top:1px solid #111;padding:6px 8px;box-sizing:border-box}
+.sp .blk{position:relative;height:${BLK_H}px;border-top:1px solid #111;padding:6px 8px;box-sizing:border-box}
 .sp .blk:first-child{border-top:none}
 .sp .bt{font-size:19px;font-weight:700;margin-top:8px}.sp .bt small{font-size:12px;font-weight:700;margin-right:4px}
 .sp .bn{font-size:15px;font-weight:700;margin:4px 0 2px}
 .sp .bi{font-size:11.5px;line-height:1.6}
 .sp .br{position:absolute;right:8px;top:6px;text-align:right;font-size:10px}
-.sp .bv{position:absolute;top:40px;width:312px;height:150px}
-.sp .bv.r{left:96px}.sp .bv.l{right:8px}
+.sp .bv{position:absolute;left:100px;width:${SP_W - 92 - 100 - 16}px;height:222px}
+.sp .bv.r{top:34px}.sp .bv.l{top:262px}
 .sp .bv span{position:absolute;top:-2px;font-style:italic;font-size:9px;color:#333}
-.sp .bv.r span{left:0}.sp .bv.l span{right:0}
+.sp .bv span{left:0}
 .sp .bv img{position:absolute;inset:10px 0 0 0;width:100%;height:calc(100% - 10px);object-fit:contain}
-.sp .bv.r img{object-position:left center}.sp .bv.l img{object-position:right center}
 .sp .ft{margin-top:auto;display:flex;justify-content:space-between;font-style:italic;font-size:10px;padding:0 6px}
 .sp .ch{background:#f2f2f2;border-bottom:1px solid #111;text-align:right;font-style:italic;font-size:10px;padding:14px 10px 4px;margin:-12px 0 0}
 .sp .ch+.blks{margin-top:0}
@@ -402,8 +402,8 @@ async function exportStdPdf(ctx, opts, progress) {
       await new Promise(r => setTimeout(r, 0));
     }
     // Phân trang: trang đầu có phần tổng hợp, các trang sau chỉ có khối bước xếp
-    const firstCap = Math.max(1, Math.floor((SP_H - 56 - 22 - (408 + types.length * 25)) / 198));
-    const nextCap = Math.floor((SP_H - 56 - 22 - 44) / 198);
+    const firstCap = Math.max(1, Math.floor((SP_H - 56 - 22 - (408 + types.length * 25)) / BLK_H));
+    const nextCap = Math.floor((SP_H - 56 - 22 - 44) / BLK_H);
     let k = 0;
     pages.push(summary + (blocks.length ? `<div class="blks">${blocks.slice(0, firstCap).join('')}</div>` : ''));
     k = firstCap;
