@@ -188,16 +188,16 @@ function renderItems() {
   const tb = $('#items tbody');
   tb.innerHTML = project.items.map((it, i) => `
     <tr data-i="${i}">
+      <td class="c"><input type="checkbox" data-k="on" ${it.off ? '' : 'checked'} title="Tick = đưa kiện này vào xếp"></td>
       <td><input type="color" data-k="color" value="${it.color}"></td>
       <td><input class="name" data-k="name" value="${esc(it.name)}"></td>
       <td><input class="setn" data-k="set" list="setList" value="${esc(it.set || '')}" placeholder="—"></td>
-      <td><input type="number" class="per" data-k="per" value="${it.per || 1}" min="1" ${setOf(it) ? '' : 'disabled'} title="Số kiện loại này trong 1 set"></td>
       <td class="mcol"></td>
       <td><input type="number" class="dim" data-k="l" value="${it.l}" min="1"></td>
       <td><input type="number" class="dim" data-k="w" value="${it.w}" min="1"></td>
       <td><input type="number" class="dim" data-k="h" value="${it.h}" min="1"></td>
       <td><input type="number" class="qty" data-k="qty" value="${it.qty}" min="0"></td>
-      <td class="lcol"></td>
+      <td><input type="number" class="lq" data-k="load" value="${loadVal(it)}" min="0" title="Số kiện đưa vào xếp (không vượt SL đơn hàng). SL đơn hàng giữ nguyên"></td>
       <td class="pcol"></td>
       <td><input type="number" data-k="weight" value="${it.weight}" min="0" step="0.1"></td>
       <td><select data-k="rotate" title="${ROT_DESC[it.rotate] || ''}">${Object.entries(ROT_LABEL).map(([v, t]) => `<option value="${v}" title="${ROT_DESC[v]}" ${it.rotate === v ? 'selected' : ''}>${t}</option>`).join('')}</select></td>
@@ -208,28 +208,14 @@ function renderItems() {
       <td><input type="number" class="pr" data-k="priority" value="${it.priority}" min="1"></td>
       <td><button class="del" title="Xoá">✕</button></td>
     </tr>`).join('');
-  renderSetBar(); updateItemSum(); updateLoadCells(); updatePlaced();
+  renderSetBar(); updateItemSum(); updatePlaced();
   if (manual.on && result) renderManual();
 }
 /* ---- Chọn kiện theo set: it.set = tên set, it.off = set đang tắt (không đưa vào xếp, không xoá) ---- */
 const setOf = it => (it.set || '').trim();
-/** SL đưa vào xếp: set tắt = 0; kiện thuộc set = SL/set × số set (không vượt SL đơn hàng); còn lại = SL đơn hàng. KHÔNG đổi cột SL. */
-const qtyOf = it => {
-  if (it.off) return 0;
-  const q = +it.qty || 0, k = setOf(it);
-  return k ? Math.min(q, (+it.per || 1) * setCount(k)) : q;
-};
-const setCount = k => { const n = project.setN && project.setN[k]; return n == null ? 1 : Math.max(0, +n || 0); };
-/** Cột "SL chọn": số kiện thực sự đưa vào xếp (chỉ hiện với kiện thuộc set) */
-function updateLoadCells() {
-  document.querySelectorAll('#items tbody tr').forEach(tr => {
-    const it = project.items[+tr.dataset.i], td = tr.querySelector('td.lcol'); if (!it || !td) return;
-    if (!setOf(it)) { td.textContent = ''; td.title = ''; return; }
-    const w = (+it.per || 1) * setCount(setOf(it)), q = qtyOf(it);
-    td.textContent = q; td.className = 'lcol' + (w > (+it.qty || 0) ? ' cap' : '');
-    td.title = w > (+it.qty || 0) ? `Set cần ${w} nhưng đơn hàng chỉ có ${it.qty} → chỉ xếp ${q}` : `${it.per || 1} × ${setCount(setOf(it))} set`;
-  });
-}
+/** SL đưa vào xếp: bỏ tick = 0; còn lại = "SL xếp" (mặc định = SL đơn hàng, không vượt SL đơn hàng). KHÔNG đổi cột SL. */
+const loadVal = it => { const q = +it.qty || 0; return it.load == null || it.load === '' ? q : Math.min(q, Math.max(0, +it.load || 0)); };
+const qtyOf = it => it.off ? 0 : loadVal(it);
 function suggestSet(name) {
   const m = String(name || '').match(/^(.*?\bset\b[^-–]*?)\s*[-–]\s*\S/i);
   return m ? m[1].trim() : '';
@@ -247,18 +233,13 @@ function renderSetBar() {
   }
   const chip = (k, arr, label) => {
     const on = arr.filter(it => !it.off).length, st = on === arr.length ? 'all' : on ? 'some' : 'none';
-    const n = k ? ` <label class="sb-n" title="Số set muốn xếp: SL từng kiện = SL/set × số set">× <input type="number" min="0" data-setn="${esc(k)}" value="${setCount(k)}"> set</label>` : '';
+    const n = '';
     return `<span class="sb-item"><button class="sb-chip ${st}" data-set="${esc(k)}" title="Bấm để bật/tắt cả set (set tắt không được đưa vào xếp)"><b>${st === 'all' ? '☑' : st === 'some' ? '◩' : '☐'}</b> ${esc(label)} <i>${arr.length}</i></button>${n}</span>`;
   };
   bar.innerHTML = `<span class="sb-h">Set:</span> ${named.map(k => chip(k, groups.get(k), k)).join('')}`
     + (groups.has('') ? chip('', groups.get(''), 'Không set') : '')
     + ` <button class="small" id="btnAllSets">Chọn hết</button> <button class="small" id="btnAutoSet" title="Tự đặt set từ tên cho kiện chưa có set">✨ Gán từ tên</button>`;
 }
-$('#setBar').addEventListener('input', e => {
-  const k = e.target.dataset.setn; if (k == null) return;
-  (project.setN ||= {})[k] = Math.max(0, Math.floor(+e.target.value) || 0);
-  save(); updateItemSum(); updateLoadCells(); updatePlaced(); markStale('kiện');
-});
 $('#setBar').addEventListener('click', e => {
   const chip = e.target.closest('.sb-chip'), all = e.target.closest('#btnAllSets'), auto = e.target.closest('#btnAutoSet');
   if (chip) {
@@ -268,7 +249,7 @@ $('#setBar').addEventListener('click', e => {
   } else if (all) project.items.forEach(it => { it.off = false; });
   else if (auto) {
     let n = 0;
-    project.items.forEach(it => { if (!setOf(it)) { const s = suggestSet(it.name); if (s) { it.set = s; it.per = it.per || 1; n++; } } });
+    project.items.forEach(it => { if (!setOf(it)) { const s = suggestSet(it.name); if (s) { it.set = s; n++; } } });
     toast(n ? `✨ Đã gán set cho ${n} loại kiện` : 'Không tìm thấy tên nào có dạng "… set … - …"');
   } else return;
   save(); renderItems(); markStale('kiện');
@@ -307,12 +288,14 @@ function fitsAny(it, C) {
 $('#items tbody').addEventListener('input', e => {
   const el = e.target, tr = el.closest('tr'); if (!tr || !el.dataset.k) return;
   const it = project.items[+tr.dataset.i], k = el.dataset.k;
-  if (el.type === 'checkbox') it[k] = el.checked;
+  if (k === 'on') { it.off = !el.checked; tr.classList.toggle('off', it.off); renderSetBar(); }
+  else if (k === 'load') it.load = el.value === '' ? null : Math.max(0, +el.value);
+  else if (el.type === 'checkbox') it[k] = el.checked;
   else if (el.type === 'number') it[k] = el.value === '' ? 0 : +el.value;
   else it[k] = el.value;
   save(); updateItemSum();
   if (k === 'set') return; // xử lý ở sự kiện change (tránh vẽ lại bảng khi đang gõ)
-  if (k === 'per' || k === 'qty') { updateLoadCells(); updatePlaced(); }
+  if (k === 'qty') { const c = tr.querySelector('input.lq'); if (c) c.value = loadVal(it); }
   // Đang xếp tay: đổi số lượng / tên thì cột "✋ còn …" cập nhật ngay
   if (manual.on && result && inTable() && (k === 'qty' || k === 'name') && result.items[+tr.dataset.i]) {
     result.items[+tr.dataset.i][k] = k === 'qty' ? qtyOf(it) : it.name; refresh(); return;
@@ -324,7 +307,6 @@ $('#items tbody').addEventListener('change', e => {
   const el = e.target, tr = el.closest('tr'); if (!tr || el.dataset.k !== 'set') return;
   const it = project.items[+tr.dataset.i]; if (!it) return;
   if (!setOf(it)) { it.set = ''; save(); renderItems(); markStale('kiện'); return; }
-  it.per = it.per || 1;
   save(); renderItems(); markStale('kiện');
 });
 $('#items tbody').addEventListener('click', e => {
