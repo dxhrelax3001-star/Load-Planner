@@ -259,7 +259,7 @@ $('#setBar').addEventListener('click', e => {
   } else if (all) project.items.forEach(it => { it.off = false; });
   else if (auto) {
     let n = 0;
-    project.items.forEach(it => { if (!setOf(it)) { const s = suggestSet(it.name); if (s) { it.set = s; n++; } } });
+    project.items.forEach(it => { if (!setOf(it)) { const s = suggestSet(it.name); if (s) { it.set = s; it.per = +it.qty || 1; n++; } } });
     toast(n ? `✨ Đã gán set cho ${n} loại kiện` : 'Không tìm thấy tên nào có dạng "… set … - …"');
   } else return;
   save(); renderItems(); markStale('kiện');
@@ -302,7 +302,7 @@ $('#items tbody').addEventListener('input', e => {
   else if (el.type === 'number') it[k] = el.value === '' ? 0 : +el.value;
   else it[k] = el.value;
   save(); updateItemSum();
-  if (k === 'set') { renderItems(); markStale('kiện'); return; }
+  if (k === 'set') return; // xử lý ở sự kiện change (tránh vẽ lại bảng khi đang gõ)
   if (k === 'per') { syncSetQty(); tr.querySelector('input.qty').value = it.qty; updateItemSum(); }
   // Đang xếp tay: đổi số lượng / tên thì cột "✋ còn …" cập nhật ngay
   if (manual.on && result && inTable() && (k === 'qty' || k === 'name') && result.items[+tr.dataset.i]) {
@@ -310,6 +310,13 @@ $('#items tbody').addEventListener('input', e => {
   }
   if (k === 'color' && result) { buildScene(); renderLegend(); }
   else if (k !== 'color') markStale('kiện');
+});
+$('#items tbody').addEventListener('change', e => {
+  const el = e.target, tr = el.closest('tr'); if (!tr || el.dataset.k !== 'set') return;
+  const it = project.items[+tr.dataset.i]; if (!it) return;
+  if (!setOf(it)) { it.set = ''; save(); renderItems(); markStale('kiện'); return; }
+  it.per = +it.qty || 1;   // giữ nguyên tổng SL hiện có khi mới gán vào set
+  save(); renderItems(); markStale('kiện');
 });
 $('#items tbody').addEventListener('click', e => {
   if (!e.target.classList.contains('del')) return;
