@@ -1834,8 +1834,8 @@ function updateGhost(e) {
   const y = snap1(py - w / 2, w, [0, C.w, ...others.flatMap(b => [b.y, b.y + b.w])]);
   setGhostAt(x, y);
   const it = result.items[p.t], tip = $('#tip');
-  tip.innerHTML = `<b>${esc(it.name)}</b> · ${l}×${w}×${h}<br>X ${Math.round(p.pos.x)} · Y ${Math.round(p.pos.y)} · Z ${Math.round(p.pos.z)}<br>${p.reason ? '⛔ ' + esc(p.reason) + '<br><small>Vẫn click được để đặt tạm, rồi xoay (R) cho vừa</small>' : '✔ Click để đặt · R để xoay'}`;
-  tip.hidden = false;
+  tip.innerHTML = p.reason ? '⛔ ' + esc(p.reason) + '<br><small>Vẫn click được để đặt tạm, rồi xoay (R) cho vừa</small>' : '';
+  tip.hidden = !p.reason;
   tip.style.left = Math.min(r.width - tip.offsetWidth - 6, e.clientX - r.left + 16) + 'px';
   tip.style.top = (e.clientY - r.top + 16) + 'px';
 }
@@ -1991,18 +1991,12 @@ function hoverAnchor(e) {
   const p = manual.pick, g = manual.gpick, a = s.userData.anc;
   if (g) {
     const res = setGroupAt(a.x, a.y), { L, W } = groupExt(g.rel), r = renderer.domElement.getBoundingClientRect(), tip = $('#tip');
-    tip.innerHTML = `<b>Dán ${g.rel.length} kiện</b> · khối ${Math.round(L)}×${Math.round(W)} mm<br>＋ Đặt ${ANC_FACES[a.face]} kiện #${a.box + 1}<br>X ${res.X} · Y ${res.Y} · Z ${res.Z}<br>✔ Click để dán · R xoay nhóm`;
-    tip.hidden = false;
-    tip.style.left = Math.min(r.width - tip.offsetWidth - 6, e.clientX - r.left + 16) + 'px';
-    tip.style.top = (e.clientY - r.top + 16) + 'px';
+    tip.hidden = true;
     return true;
   }
   const lock = $('#mLock').checked; $('#mLock').checked = true; setGhostAt(a.x, a.y); $('#mLock').checked = lock;
   const it = result.items[p.t], [l, w, h] = p.oris[p.oi], r = renderer.domElement.getBoundingClientRect(), tip = $('#tip');
-  tip.innerHTML = `<b>${esc(it.name)}</b> · ${l}×${w}×${h}<br>＋ Đặt ${ANC_FACES[a.face]} kiện #${a.box + 1}<br>X ${a.x} · Y ${a.y} · Z ${a.z}<br>✔ Click để đặt · R để xoay`;
-  tip.hidden = false;
-  tip.style.left = Math.min(r.width - tip.offsetWidth - 6, e.clientX - r.left + 16) + 'px';
-  tip.style.top = (e.clientY - r.top + 16) + 'px';
+  tip.hidden = true;
   return true;
 }
 function placeAtAnchor(s) {
@@ -2311,8 +2305,8 @@ function updateGroupGhost(e) {
   const Y = snap1(py - W / 2, W, [0, C.w, ...others.flatMap(b => [b.y, b.y + b.w])]);
   const res = setGroupAt(X, Y);
   const tip = $('#tip');
-  tip.innerHTML = `<b>Dán ${g.rel.length} kiện</b> · khối ${Math.round(L)}×${Math.round(W)} mm<br>X ${res.X} · Y ${res.Y} · Z ${res.Z}<br>${res.reason ? '⛔ ' + esc(res.reason) : '✔ Click để đặt · R xoay nhóm · Esc thôi'}`;
-  tip.hidden = false;
+  tip.innerHTML = res.reason ? '⛔ ' + esc(res.reason) : '';
+  tip.hidden = !res.reason;
   tip.style.left = Math.min(r.width - tip.offsetWidth - 6, e.clientX - r.left + 16) + 'px';
   tip.style.top = (e.clientY - r.top + 16) + 'px';
 }
