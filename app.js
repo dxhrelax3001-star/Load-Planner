@@ -284,6 +284,15 @@ $('#btnAdd').onclick = () => {
   const inp = document.querySelector(`#items tr[data-i="${i}"] .name`); inp?.focus(); inp?.select();
 };
 
+$('#btnClearItems').onclick = () => {
+  if (!project.items.length) return toast('Danh sách kiện đang trống');
+  if (!confirm(`Xoá tất cả ${project.items.length} loại kiện?\n(Có lưu bản dự phòng trước khi xoá)`)) return;
+  backupNow('trước khi xoá tất cả kiện');
+  project.items = [];
+  save(); renderItems(); markStale('kiện');
+  toast('🗑 Đã xoá tất cả kiện');
+};
+
 /* ---------- Nhập dữ liệu dạng bảng (Excel / dán) ---------- */
 const HEAD = {
   name: ['ten', 'tên', 'name', 'ma', 'mã', 'item', 'san pham', 'sản phẩm', 'mo ta', 'mô tả', 'description',
