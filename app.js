@@ -190,6 +190,7 @@ function renderItems() {
     <tr data-i="${i}">
       <td><input type="color" data-k="color" value="${it.color}"></td>
       <td><input class="name" data-k="name" value="${esc(it.name)}"></td>
+      <td><input class="setn" data-k="set" list="setList" value="${esc(it.set || '')}" placeholder="—"></td>
       <td class="mcol"></td>
       <td><input type="number" class="dim" data-k="l" value="${it.l}" min="1"></td>
       <td><input type="number" class="dim" data-k="w" value="${it.w}" min="1"></td>
@@ -205,9 +206,49 @@ function renderItems() {
       <td><input type="number" class="pr" data-k="priority" value="${it.priority}" min="1"></td>
       <td><button class="del" title="Xoá">✕</button></td>
     </tr>`).join('');
-  updateItemSum(); updatePlaced();
+  renderSetBar(); updateItemSum(); updatePlaced();
   if (manual.on && result) renderManual();
 }
+/* ---- Chọn kiện theo set: it.set = tên set, it.off = set đang tắt (không đưa vào xếp, không xoá) ---- */
+const setOf = it => (it.set || '').trim();
+const qtyOf = it => it.off ? 0 : (+it.qty || 0);
+function suggestSet(name) {
+  const m = String(name || '').match(/^(.*?\bset\b[^-–]*?)\s*[-–]\s*\S/i);
+  return m ? m[1].trim() : '';
+}
+function renderSetBar() {
+  const bar = $('#setBar'); if (!bar) return;
+  const groups = new Map();
+  project.items.forEach(it => { const k = setOf(it); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(it); });
+  $('#setList').innerHTML = [...groups.keys()].filter(Boolean).map(k => `<option value="${esc(k)}">`).join('');
+  document.querySelectorAll('#items tbody tr').forEach(tr => { const it = project.items[+tr.dataset.i]; tr.classList.toggle('off', !!(it && it.off)); });
+  const named = [...groups.keys()].filter(Boolean);
+  if (!named.length) {
+    bar.innerHTML = `<span class="sb-h">Set:</span> <span class="sb-none">chưa chia set</span> <button class="small" id="btnAutoSet" title="Tự đặt set từ tên kiện, vd 'SOFA set S64 - Table' → set 'SOFA set S64'">✨ Tự gán set từ tên</button>`;
+    return;
+  }
+  const chip = (k, arr, label) => {
+    const on = arr.filter(it => !it.off).length, st = on === arr.length ? 'all' : on ? 'some' : 'none';
+    return `<button class="sb-chip ${st}" data-set="${esc(k)}" title="Bấm để bật/tắt cả set (set tắt không được đưa vào xếp)"><b>${st === 'all' ? '☑' : st === 'some' ? '◩' : '☐'}</b> ${esc(label)} <i>${arr.length}</i></button>`;
+  };
+  bar.innerHTML = `<span class="sb-h">Set:</span> ${named.map(k => chip(k, groups.get(k), k)).join('')}`
+    + (groups.has('') ? chip('', groups.get(''), 'Không set') : '')
+    + ` <button class="small" id="btnAllSets">Chọn hết</button> <button class="small" id="btnAutoSet" title="Tự đặt set từ tên cho kiện chưa có set">✨ Gán từ tên</button>`;
+}
+$('#setBar').addEventListener('click', e => {
+  const chip = e.target.closest('.sb-chip'), all = e.target.closest('#btnAllSets'), auto = e.target.closest('#btnAutoSet');
+  if (chip) {
+    const k = chip.dataset.set, arr = project.items.filter(it => setOf(it) === k);
+    const turnOn = arr.some(it => it.off);
+    arr.forEach(it => { it.off = !turnOn; });
+  } else if (all) project.items.forEach(it => { it.off = false; });
+  else if (auto) {
+    let n = 0;
+    project.items.forEach(it => { if (!setOf(it)) { const s = suggestSet(it.name); if (s) { it.set = s; n++; } } });
+    toast(n ? `✨ Đã gán set cho ${n} loại kiện` : 'Không tìm thấy tên nào có dạng "… set … - …"');
+  } else return;
+  save(); renderItems(); markStale('kiện');
+});
 /** Cột "Đã xếp": số kiện của từng loại đang nằm trong container (xanh = xếp đủ, cam = còn thiếu) */
 function updatePlaced() {
   const cnt = {};
@@ -215,16 +256,18 @@ function updatePlaced() {
   document.querySelectorAll('#items tbody tr').forEach(tr => {
     const td = tr.querySelector('td.pcol'), it = project.items[+tr.dataset.i]; if (!td || !it) return;
     if (!result) { td.textContent = ''; td.className = 'pcol'; return; }
+    if (it.off) { td.textContent = '—'; td.className = 'pcol'; td.title = 'Set đang tắt'; return; }
     const n = cnt[+tr.dataset.i] || 0, q = +it.qty || 0;
     td.textContent = n; td.className = 'pcol ' + (n >= q ? 'ok' : 'miss');
     td.title = n >= q ? 'Đã xếp đủ' : `Còn ${q - n} kiện chưa xếp được`;
   });
 }
 function updateItemSum() {
-  const n = project.items.reduce((s, it) => s + (+it.qty || 0), 0);
-  const v = project.items.reduce((s, it) => s + (+it.qty || 0) * it.l * it.w * it.h / 1e9, 0);
-  const kg = project.items.reduce((s, it) => s + (+it.qty || 0) * (+it.weight || 0), 0);
-  $('#itemSum').textContent = `· ${project.items.length} loại · ${fmt(n)} kiện · ${fmt(v, 2)} m³ · ${fmt(kg)} kg`;
+  const n = project.items.reduce((s, it) => s + qtyOf(it), 0);
+  const v = project.items.reduce((s, it) => s + qtyOf(it) * it.l * it.w * it.h / 1e9, 0);
+  const kg = project.items.reduce((s, it) => s + qtyOf(it) * (+it.weight || 0), 0);
+  const nOff = project.items.filter(it => it.off).length;
+  $('#itemSum').textContent = `· ${project.items.length} loại${nOff ? ` (${nOff} tắt)` : ''} · ${fmt(n)} kiện · ${fmt(v, 2)} m³ · ${fmt(kg)} kg`;
   document.querySelectorAll('#items tbody tr').forEach(tr => {
     const it = project.items[+tr.dataset.i];
     if (!it) return;
@@ -244,6 +287,7 @@ $('#items tbody').addEventListener('input', e => {
   else if (el.type === 'number') it[k] = el.value === '' ? 0 : +el.value;
   else it[k] = el.value;
   save(); updateItemSum();
+  if (k === 'set') { renderSetBar(); return; }
   // Đang xếp tay: đổi số lượng / tên thì cột "✋ còn …" cập nhật ngay
   if (manual.on && result && inTable() && (k === 'qty' || k === 'name') && result.items[+tr.dataset.i]) {
     result.items[+tr.dataset.i][k] = k === 'qty' ? (+it.qty || 0) : it.name; refresh(); return;
@@ -533,7 +577,7 @@ $('#fileOpen').onchange = async e => {
 
 /* ================== Tính toán ================== */
 let worker;
-const normItems = () => project.items.map(it => ({ ...it, l: +it.l, w: +it.w, h: +it.h, weight: +it.weight || 0, qty: +it.qty || 0, maxLoad: +it.maxLoad || 0, priority: +it.priority || 1 }));
+const normItems = () => project.items.map(it => ({ ...it, l: +it.l, w: +it.w, h: +it.h, weight: +it.weight || 0, qty: qtyOf(it), maxLoad: +it.maxLoad || 0, priority: +it.priority || 1 }));
 const contInfo = () => { ensureFleet(); return specOfRow(project.fleet[0], 0); };
 const fleetRows = () => { ensureFleet(); return project.fleet.map((r, k) => ({ spec: specOfRow(r, k), qty: r.qty > 0 ? r.qty : null })); };
 /** Kích thước / tải của 1 container trong phương án (mỗi container có thể là loại khác nhau) */

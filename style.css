@@ -383,3 +383,12 @@ body.manual-on #items th.mcol { color: #a35a00; }
 .manual > .m-h { order: 0; } .manual > .m-hint { order: 1; } .manual > .m-autosug { order: 2; } .manual > .m-list { order: 3; }
 .manual > #mPos { order: 4; } .manual > #mSel { order: 5; } .manual > .m-tools { order: 6; } .manual > .m-auto { order: 7; } .manual > .m-help { order: 8; }
 .manual > .m-list { min-height: 118px; }
+
+.setbar { display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding:6px 12px; font-size:12px; }
+.setbar .sb-h { font-weight:700; color:#555; } .setbar .sb-none { color:#888; }
+.sb-chip { border:1px solid #cbd5e1; background:#fff; border-radius:14px; padding:2px 10px; cursor:pointer; font-size:12px; }
+.sb-chip i { font-style:normal; color:#888; margin-left:2px; }
+.sb-chip.all { background:#e8f5ec; border-color:#2e9b57; } .sb-chip.some { background:#fff6e0; border-color:#e0a030; }
+.sb-chip.none { background:#f1f1f1; color:#999; text-decoration:line-through; }
+#items input.setn { width:90px; }
+#items tr.off td { opacity:.4; } #items tr.off td:first-child, #items tr.off td:nth-child(2), #items tr.off td:nth-child(3) { opacity:1; }
