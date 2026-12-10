@@ -31,7 +31,7 @@ function solve(items, container, fleet, opt, fixed) {
   const groups = new Map();
   items.forEach((it, t) => { const k = String(it.set || '').trim(); if (k && (+it.qty || 0) > 0) { if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t); } });
   const per = t => Math.max(1, Math.floor(+items[t].per || 1));
-  if (!groups.size || (fixed && fixed.length)) return runOnce(items, container, fleet, opt, fixed);
+  if (!groups.size) return runOnce(items, container, fleet, opt, fixed);
 
   const placedOf = r => { const c = {}; r.containers.forEach(ct => ct.boxes.forEach(b => { if (b.t < items.length) c[b.t] = (c[b.t] || 0) + 1; })); return c; };
   const fullSets = (c, ts) => Math.min(...ts.map(t => Math.floor((c[t] || 0) / per(t))));
