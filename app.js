@@ -195,6 +195,7 @@ function renderItems() {
       <td><input type="number" class="dim" data-k="w" value="${it.w}" min="1"></td>
       <td><input type="number" class="dim" data-k="h" value="${it.h}" min="1"></td>
       <td><input type="number" class="qty" data-k="qty" value="${it.qty}" min="0"></td>
+      <td class="pcol"></td>
       <td><input type="number" data-k="weight" value="${it.weight}" min="0" step="0.1"></td>
       <td><select data-k="rotate" title="${ROT_DESC[it.rotate] || ''}">${Object.entries(ROT_LABEL).map(([v, t]) => `<option value="${v}" title="${ROT_DESC[v]}" ${it.rotate === v ? 'selected' : ''}>${t}</option>`).join('')}</select></td>
       <td class="c"><input type="checkbox" data-k="stackable" ${it.stackable ? 'checked' : ''}></td>
@@ -204,8 +205,20 @@ function renderItems() {
       <td><input type="number" class="pr" data-k="priority" value="${it.priority}" min="1"></td>
       <td><button class="del" title="Xoá">✕</button></td>
     </tr>`).join('');
-  updateItemSum();
+  updateItemSum(); updatePlaced();
   if (manual.on && result) renderManual();
+}
+/** Cột "Đã xếp": số kiện của từng loại đang nằm trong container (xanh = xếp đủ, cam = còn thiếu) */
+function updatePlaced() {
+  const cnt = {};
+  if (result) result.containers.forEach(c => c.boxes.forEach(b => { cnt[b.t] = (cnt[b.t] || 0) + 1; }));
+  document.querySelectorAll('#items tbody tr').forEach(tr => {
+    const td = tr.querySelector('td.pcol'), it = project.items[+tr.dataset.i]; if (!td || !it) return;
+    if (!result) { td.textContent = ''; td.className = 'pcol'; return; }
+    const n = cnt[+tr.dataset.i] || 0, q = +it.qty || 0;
+    td.textContent = n; td.className = 'pcol ' + (n >= q ? 'ok' : 'miss');
+    td.title = n >= q ? 'Đã xếp đủ' : `Còn ${q - n} kiện chưa xếp được`;
+  });
 }
 function updateItemSum() {
   const n = project.items.reduce((s, it) => s + (+it.qty || 0), 0);
@@ -604,7 +617,7 @@ function clearResult() {
   manual.undo = []; manual.redo = []; manualDirty = false;
   result = null; project.plan = null; save(); $('#empty').hidden = false; $('#stats').hidden = true; $('#stepBar').hidden = true;
   $('#tabs').innerHTML = ''; $('#summary').innerHTML = ''; $('#legend').innerHTML = ''; clearScene();
-  showEmptyCont();
+  showEmptyCont(); updatePlaced();
 }
 /** Chưa có phương án: vẫn vẽ sẵn container trống (loại cont đầu tiên) trong khung 3D */
 function showEmptyCont() {
@@ -625,7 +638,7 @@ function showEmptyCont() {
 }
 
 function showResult() {
-  $('#empty').hidden = true;
+  $('#empty').hidden = true; updatePlaced();
   const R = result;
   $('#tabs').innerHTML = R.containers.map((c, i) => `<span class="tab ${i === current ? 'active' : ''}" data-c="${i}" title="Xem container #${i + 1} — ${esc(specOf(c).name)} ${specOf(c).l}×${specOf(c).w}×${specOf(c).h}">#${i + 1} <b class="tab-t">${esc(shortName(specOf(c)))}</b> · ${c.boxes.length} kiện<i class="tab-x" data-del="${i}" title="Xoá container #${i + 1}">✕</i></span>`).join('')
     + `<span class="tab tab-add" data-add="1" title="Thêm 1 container trống">＋ Cont</span>`

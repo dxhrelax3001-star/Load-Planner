@@ -60,6 +60,7 @@ body.splitting #viewer { pointer-events: none; }
 #items input[type=color] { width: 26px; height: 24px; padding: 0 1px; border: none; background: none; }
 #items select { padding: 3px 2px; max-width: 120px; }
 #items td.c { text-align: center; }
+#items td.pcol { text-align: center; font-weight: 600; min-width: 48px; } #items td.pcol.ok { color: #1a9a4a; } #items td.pcol.miss { color: #e07a00; }
 #items tr.bad input.dim { border-color: var(--bad); background: #fff3f3; }
 .del { border: none; background: none; color: #a0a8b4; padding: 2px 6px; }
 .del:hover { color: var(--bad); background: #fdeeee; }
