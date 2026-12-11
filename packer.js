@@ -115,8 +115,9 @@ function packOne(units, C, opt, initial = []) {
     for (const p of eps) {
       for (const [l, w, h] of oris) {
         if (p.x + l > usableL + EPS || p.y + w > usableW + EPS || p.z + h > usableH + EPS) continue;
-        // Điểm số: ưu tiên lấp sâu vào trong (x nhỏ), thấp, sát vách trái
-        const score = (p.x + l) * 1e6 + p.z * 1e3 + p.y;
+        // Điểm số: ưu tiên lấp sâu vào trong (x nhỏ), thấp, sát vách trái.
+        // opt.layer (xếp lên pallet): xếp theo lớp từ đáy lên — đỉnh kiện thấp nhất trước, phủ kín lớp dưới rồi mới lên lớp trên
+        const score = opt.layer ? (p.z + h) * 1e9 + p.z * 1e6 + (p.x + l) * 1e3 + p.y : (p.x + l) * 1e6 + p.z * 1e3 + p.y;
         if (best && score >= best.score) continue;
         const b = { x: p.x, y: p.y, z: p.z, l, w, h };
         if (collides(b, boxes)) continue;
@@ -286,7 +287,7 @@ export function plan(items, fleet, opt = {}, fixed = []) {
  * Trả về { pallets: [boxes đã xếp trên từng pallet (toạ độ trên mặt pallet)], loose: [kiện không vừa pallet → xếp rời] }
  */
 export function palletize(items, P, opt = {}) {
-  const o = { minSupport: 0.75, ...opt };
+  const o = { minSupport: 0.75, ...opt, layer: true };
   const spec = { l: +P.l, w: +P.w, h: Math.max(1, +P.maxH - +P.h), maxWeight: +P.kg > 0 ? +P.kg : Infinity };
   const fits = u => u.weight <= spec.maxWeight && orientations(u).some(([l, w, h]) => l <= spec.l + EPS && w <= spec.w + EPS && h <= spec.h + EPS);
   const loose = [];
