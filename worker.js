@@ -109,5 +109,6 @@ function planWithPallets(items, fleet, opt) {
   const palInfo = pallets.map((bx, i) => ({ no: i + 1, n: bx.length, h: +P.h + bx.reduce((m, b) => Math.max(m, b.z + b.h), 0),
     kg: +P.weight + bx.reduce((s, b) => s + b.unit.weight, 0), vol: bx.reduce((s, b) => s + b.l * b.w * b.h, 0) }));
   const totalUnits = items.reduce((s, it) => s + (it.qty || 0), 0) + pallets.length;
-  return { ok: true, strategy: r.strategy, containers, unplaced, totalUnits, extraItems: pallets.length ? [palItem] : [], palInfo, looseCount: loose.length };
+  return { ok: true, strategy: r.strategy, containers, unplaced, totalUnits, extraItems: pallets.length ? [palItem] : [], palInfo, looseCount: loose.length,
+    looseChosen: loose.filter(u => u.noPallet).length };
 }

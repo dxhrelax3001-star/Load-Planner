@@ -290,7 +290,7 @@ export function palletize(items, P, opt = {}) {
   const spec = { l: +P.l, w: +P.w, h: Math.max(1, +P.maxH - +P.h), maxWeight: +P.kg > 0 ? +P.kg : Infinity };
   const fits = u => u.weight <= spec.maxWeight && orientations(u).some(([l, w, h]) => l <= spec.l + EPS && w <= spec.w + EPS && h <= spec.h + EPS);
   const loose = [];
-  let rem = expand(items).filter(u => fits(u) || (loose.push(u), false));
+  let rem = expand(items).filter(u => (!u.noPallet && fits(u)) || (loose.push(u), false)); // bỏ tích cột Pallet → xếp rời
   const volOf = r => r.boxes.reduce((t, b) => t + b.l * b.w * b.h, 0);
   const pallets = [];
   while (rem.length && pallets.length < 2000) {

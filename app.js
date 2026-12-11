@@ -171,7 +171,7 @@ function initContainer() {
   // Pallet: gom kiện lên pallet rồi xếp pallet vào cont
   o.pallet = { on: false, l: 1200, w: 1000, h: 150, weight: 25, maxH: 1800, kg: 1000, stack: false, ...(o.pallet || {}) };
   const P = o.pallet, PF = { pL: 'l', pW: 'w', pH: 'h', pKgSelf: 'weight', pMaxH: 'maxH', pKg: 'kg' };
-  const palState = () => { $('#palState').textContent = P.on ? `· BẬT ${P.l}×${P.w}, cao ≤ ${P.maxH}` : '· tắt'; $('#palBox').classList.toggle('on', !!P.on); };
+  const palState = () => { $('#palState').textContent = P.on ? `· BẬT ${P.l}×${P.w}, cao ≤ ${P.maxH}` : '· tắt'; $('#palBox').classList.toggle('on', !!P.on); document.body.classList.toggle('pal-on', !!P.on); };
   $('#pOn').checked = !!P.on; $('#pStack').checked = !!P.stack;
   for (const [id, k] of Object.entries(PF)) { $('#' + id).value = P[k] || ''; $('#' + id).oninput = e => { P[k] = +e.target.value || 0; save(); palState(); if (P.on) markStale('pallet'); }; }
   $('#pOn').onchange = e => { P.on = e.target.checked; save(); palState(); markStale('pallet'); };
@@ -203,6 +203,7 @@ function renderItems() {
       <td class="c"><input type="checkbox" data-k="stackable" ${it.stackable ? 'checked' : ''}></td>
       <td><input type="number" class="ml" data-k="maxLoad" value="${it.maxLoad || ''}" min="0" placeholder="∞"></td>
       <td class="c"><input type="checkbox" data-k="floorOnly" ${it.floorOnly ? 'checked' : ''}></td>
+      <td class="c palcol"><input type="checkbox" data-k="onPal" ${it.noPallet ? '' : 'checked'} title="Tích = lên pallet · bỏ tích = xếp rời"></td>
       <td class="c"><input type="checkbox" data-k="dropFirst" ${it.dropFirst ? 'checked' : ''}></td>
       <td><input type="number" class="pr" data-k="priority" value="${it.priority}" min="1"></td>
       <td><button class="del" title="Xoá">✕</button></td>
@@ -282,6 +283,7 @@ function fitsAny(it, C) {
 $('#items tbody').addEventListener('input', e => {
   const el = e.target, tr = el.closest('tr'); if (!tr || !el.dataset.k) return;
   const it = project.items[+tr.dataset.i], k = el.dataset.k;
+  if (k === 'onPal') { if (el.checked) delete it.noPallet; else it.noPallet = true; save(); if (project.opt.pallet?.on) markStale('pallet'); return; }
   if (el.type === 'checkbox') it[k] = el.checked;
   else if (el.type === 'number') it[k] = el.value === '' ? 0 : +el.value;
   else it[k] = el.value;
@@ -294,6 +296,13 @@ $('#items tbody').addEventListener('input', e => {
   }
   if (k === 'color' && result) { buildScene(); renderLegend(); }
   else if (k !== 'color') markStale('kiện');
+});
+// Bấm tiêu đề cột Pallet: tích / bỏ tích tất cả
+document.querySelector('#items th.palcol').addEventListener('click', () => {
+  const all = project.items.every(it => !it.noPallet);
+  project.items.forEach(it => { if (all) it.noPallet = true; else delete it.noPallet; });
+  save(); renderItems(); if (project.opt.pallet?.on) markStale('pallet');
+  toast(all ? 'Tất cả kiện: xếp rời (không lên pallet)' : 'Tất cả kiện: lên pallet');
 });
 $('#items tbody').addEventListener('change', e => {
   const el = e.target, tr = el.closest('tr'); if (!tr || el.dataset.k !== 'set') return;
@@ -741,7 +750,8 @@ function analyzePlan(R = result) {
   if (R.palInfo?.length) {
     const hs = R.palInfo.map(p => p.h), ks = R.palInfo.map(p => p.kg);
     add('info', `🧱 Đã gom thành <b>${R.palInfo.length} pallet</b> · cao ${fmt(Math.min(...hs))}–${fmt(Math.max(...hs))} mm · nặng ${fmt(Math.min(...ks))}–${fmt(Math.max(...ks))} kg`
-      + (R.looseCount ? ` · <b>${R.looseCount}</b> kiện không vừa pallet được xếp rời` : ''));
+      + (R.looseChosen ? ` · <b>${R.looseChosen}</b> kiện chọn xếp rời (bỏ tích cột Pallet)` : '')
+      + (R.looseCount - (R.looseChosen || 0) > 0 ? ` · <b>${R.looseCount - (R.looseChosen || 0)}</b> kiện không vừa pallet được xếp rời` : ''));
     const P = project.opt.pallet || {}, low = R.palInfo.filter(p => p.h - P.h < (P.maxH - P.h) * 0.5);
     if (low.length && R.palInfo.length > 1) add('tip', `${low.length} pallet cao chưa tới nửa mức cho phép (vd pallet #${low[0].no} cao ${fmt(low[0].h)} mm) — có thể tăng <b>Cao tối đa cả pallet</b> hoặc bật <b>Cho chồng pallet</b> để đỡ tốn chỗ.`);
   }

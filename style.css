@@ -398,3 +398,7 @@ body.manual-on #items th.mcol { color: #a35a00; }
 #items td.lcol { text-align:center; font-weight:700; color:#2563eb; } #items td.lcol.cap { color:#d97706; }
 #items input.lq { width:60px; color:#2563eb; font-weight:700; }
 #items input.per { width:52px; } .sbn { width:52px; padding:1px 3px; } .sb-item { margin-right:10px; } .sb-item i { font-style:normal; color:#888; }
+/* Cột "Pallet" (chọn kiện lên pallet) chỉ hiện khi bật xếp pallet */
+#items .palcol { display: none; }
+body.pal-on #items .palcol { display: table-cell; background: #fbf3e8; }
+body.pal-on #items th.palcol { color: #8a5a1f; cursor: pointer; }
