@@ -203,7 +203,7 @@ function renderItems() {
       <td class="c"><input type="checkbox" data-k="stackable" ${it.stackable ? 'checked' : ''}></td>
       <td><input type="number" class="ml" data-k="maxLoad" value="${it.maxLoad || ''}" min="0" placeholder="∞"></td>
       <td class="c"><input type="checkbox" data-k="floorOnly" ${it.floorOnly ? 'checked' : ''}></td>
-      <td class="c palcol"><input type="checkbox" data-k="onPal" ${it.noPallet ? '' : 'checked'} title="Tích = lên pallet · bỏ tích = xếp rời"></td>
+      <td class="c palcol"><select data-k="onPal" title="Nhóm pallet: kiện cùng nhóm gom chung pallet, khác nhóm không lẫn · Rời = xếp thẳng vào cont">${PAL_GROUPS.map(g => `<option value="${g}" ${(it.noPallet ? 'Rời' : (it.palGroup || 'A')) === g ? 'selected' : ''}>${g}</option>`).join('')}</select></td>
       <td class="c"><input type="checkbox" data-k="dropFirst" ${it.dropFirst ? 'checked' : ''}></td>
       <td><input type="number" class="pr" data-k="priority" value="${it.priority}" min="1"></td>
       <td><button class="del" title="Xoá">✕</button></td>
@@ -283,7 +283,7 @@ function fitsAny(it, C) {
 $('#items tbody').addEventListener('input', e => {
   const el = e.target, tr = el.closest('tr'); if (!tr || !el.dataset.k) return;
   const it = project.items[+tr.dataset.i], k = el.dataset.k;
-  if (k === 'onPal') { if (el.checked) delete it.noPallet; else it.noPallet = true; save(); if (project.opt.pallet?.on) markStale('pallet'); return; }
+  if (k === 'onPal') { setPalGroup(it, el.value); save(); if (project.opt.pallet?.on) markStale('pallet'); return; }
   if (el.type === 'checkbox') it[k] = el.checked;
   else if (el.type === 'number') it[k] = el.value === '' ? 0 : +el.value;
   else it[k] = el.value;
@@ -297,12 +297,18 @@ $('#items tbody').addEventListener('input', e => {
   if (k === 'color' && result) { buildScene(); renderLegend(); }
   else if (k !== 'color') markStale('kiện');
 });
-// Bấm tiêu đề cột Pallet: tích / bỏ tích tất cả
+// Nhóm pallet của từng loại kiện: A, B, C… (cùng nhóm = chung pallet) hoặc Rời (it.noPallet)
+const PAL_GROUPS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'Rời'];
+function setPalGroup(it, g) {
+  if (g === 'Rời') { it.noPallet = true; delete it.palGroup; }
+  else { delete it.noPallet; if (g === 'A') delete it.palGroup; else it.palGroup = g; }
+}
+// Bấm tiêu đề cột Pallet: đưa tất cả về nhóm A, bấm lần nữa → tất cả Rời
 document.querySelector('#items th.palcol').addEventListener('click', () => {
-  const all = project.items.every(it => !it.noPallet);
-  project.items.forEach(it => { if (all) it.noPallet = true; else delete it.noPallet; });
+  const allA = project.items.every(it => !it.noPallet && !it.palGroup);
+  project.items.forEach(it => setPalGroup(it, allA ? 'Rời' : 'A'));
   save(); renderItems(); if (project.opt.pallet?.on) markStale('pallet');
-  toast(all ? 'Tất cả kiện: xếp rời (không lên pallet)' : 'Tất cả kiện: lên pallet');
+  toast(allA ? 'Tất cả kiện: xếp rời (không lên pallet)' : 'Tất cả kiện: lên pallet nhóm A');
 });
 $('#items tbody').addEventListener('change', e => {
   const el = e.target, tr = el.closest('tr'); if (!tr || el.dataset.k !== 'set') return;
@@ -749,8 +755,10 @@ function analyzePlan(R = result) {
   // Pallet
   if (R.palInfo?.length) {
     const hs = R.palInfo.map(p => p.h), ks = R.palInfo.map(p => p.kg);
-    add('info', `🧱 Đã gom thành <b>${R.palInfo.length} pallet</b> · cao ${fmt(Math.min(...hs))}–${fmt(Math.max(...hs))} mm · nặng ${fmt(Math.min(...ks))}–${fmt(Math.max(...ks))} kg`
-      + (R.looseChosen ? ` · <b>${R.looseChosen}</b> kiện chọn xếp rời (bỏ tích cột Pallet)` : '')
+    const grpN = {}; R.palInfo.forEach(p => { if (p.grp) grpN[p.grp] = (grpN[p.grp] || 0) + 1; });
+    const grpTxt = Object.keys(grpN).length > 1 ? ' (' + Object.entries(grpN).map(([g, n]) => `nhóm ${g}: ${n}`).join(', ') + ')' : '';
+    add('info', `🧱 Đã gom thành <b>${R.palInfo.length} pallet</b>${grpTxt} · cao ${fmt(Math.min(...hs))}–${fmt(Math.max(...hs))} mm · nặng ${fmt(Math.min(...ks))}–${fmt(Math.max(...ks))} kg`
+      + (R.looseChosen ? ` · <b>${R.looseChosen}</b> kiện chọn xếp rời (cột Pallet = Rời)` : '')
       + (R.looseCount - (R.looseChosen || 0) > 0 ? ` · <b>${R.looseCount - (R.looseChosen || 0)}</b> kiện không vừa pallet được xếp rời` : ''));
     const P = project.opt.pallet || {}, low = R.palInfo.filter(p => p.h - P.h < (P.maxH - P.h) * 0.5);
     if (low.length && R.palInfo.length > 1) add('tip', `${low.length} pallet cao chưa tới nửa mức cho phép (vd pallet #${low[0].no} cao ${fmt(low[0].h)} mm) — có thể tăng <b>Cao tối đa cả pallet</b> hoặc bật <b>Cho chồng pallet</b> để đỡ tốn chỗ.`);

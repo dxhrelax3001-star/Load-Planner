@@ -506,7 +506,7 @@ export async function exportPdf(ctx, opts, progress) {
       }
       for (const g of groups) if (g.pal) {
         g.dim = `${g.base.l}×${g.base.w}×${Math.round(g.top - g.base.z)}`;
-        g.label = `Pallet #${g.pal}: ` + Object.entries(g.cnt).map(([t, n]) => `${n} × ${R.items[t].name}`).join(', ');
+        g.label = `Pallet #${g.pal}${R.palInfo?.[g.pal - 1]?.grp ? ' (nhóm ' + R.palInfo[g.pal - 1].grp + ')' : ''}: ` + Object.entries(g.cnt).map(([t, n]) => `${n} × ${R.items[t].name}`).join(', ');
       }
       const PER = 28;
       for (let k = 0; k < groups.length; k += PER) {

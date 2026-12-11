@@ -402,3 +402,4 @@ body.manual-on #items th.mcol { color: #a35a00; }
 #items .palcol { display: none; }
 body.pal-on #items .palcol { display: table-cell; background: #fbf3e8; }
 body.pal-on #items th.palcol { color: #8a5a1f; cursor: pointer; }
+#items td.palcol select { width: 52px; }
