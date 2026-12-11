@@ -303,6 +303,24 @@ export function palletize(items, P, opt = {}) {
     pallets.push(best.boxes);
     rem = best.left;
   }
+  // Chia đều: giữ nguyên số pallet, chia lại kiện xoay vòng (theo từng loại) để các pallet nhận số kiện gần bằng nhau.
+  // Pallet nào không xếp vừa phần được chia → giữ cách gom ban đầu (đầy pallet trước).
+  if (P.even !== false && pallets.length > 1) {
+    const n = pallets.length, all = pallets.flat().map(b => b.unit).sort((a, b) => a.typeIndex - b.typeIndex || a.seq - b.seq);
+    const buckets = Array.from({ length: n }, () => []);
+    all.forEach((u, i) => buckets[i % n].push(u));
+    const even = [];
+    for (const bk of buckets) {
+      let ok = null;
+      for (const name of Object.keys(STRATEGIES)) {
+        const r = packOne(sortUnits(bk, STRATEGIES[name]), spec, o, []);
+        if (!r.left.length && (!ok || r.boxes.reduce((m, b) => Math.max(m, b.z + b.h), 0) < ok.reduce((m, b) => Math.max(m, b.z + b.h), 0))) ok = r.boxes;
+      }
+      if (!ok) break;
+      even.push(ok);
+    }
+    if (even.length === n) return { pallets: even, loose };
+  }
   return { pallets, loose };
 }
 

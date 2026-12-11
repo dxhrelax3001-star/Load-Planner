@@ -575,3 +575,158 @@ export async function exportPdf(ctx, opts, progress) {
   pdf.save(`${name}_${new Date().toISOString().slice(0, 10)}.pdf`);
   return pages.length;
 }
+
+/* ================= PDF riêng từng pallet (không kèm container) ================= */
+/** Lấy danh sách pallet từ phương án: tấm pallet + kiện trên nó, toạ độ trên mặt pallet, cạnh dài pallet theo trục X */
+export function palletsOf(R) {
+  const out = [];
+  R.containers.forEach((c, ci) => {
+    for (const base of c.boxes) {
+      if (!base.pal || !R.items[base.t]?.pallet) continue;
+      const rot = base.w > base.l + 0.5, L = rot ? base.w : base.l, W = rot ? base.l : base.w;
+      const boxes = c.boxes.filter(b => b.pal === base.pal && b !== base && !R.items[b.t]?.pallet).map(b => {
+        const lx = b.x - base.x, ly = b.y - base.y, z = b.z - base.z - base.h;
+        return rot ? { x: base.w - (ly + b.w), y: lx, z, l: b.w, w: b.l, h: b.h, t: b.t } : { x: lx, y: ly, z, l: b.l, w: b.w, h: b.h, t: b.t };
+      });
+      const info = R.palInfo?.[base.pal - 1] || {};
+      out.push({ no: base.pal, grp: info.grp || '', cont: ci + 1, L, W, base: base.h, baseT: base.t, boxes,
+        top: base.h + boxes.reduce((m, b) => Math.max(m, b.z + b.h), 0),
+        kg: (+R.items[base.t].weight || 0) + boxes.reduce((s, b) => s + (+R.items[b.t].weight || 0), 0) });
+    }
+  });
+  return out.sort((a, b) => a.no - b.no);
+}
+
+/** Vẽ hình chiếu trục đo (isometric) 1 pallet lên canvas: tấm pallet nâu + các kiện, kèm kích thước */
+export function drawPalletIso(p, colorOf, W = 900, H = 640) {
+  const { cv, g } = mkCanvas(W, H);
+  const c30 = Math.cos(Math.PI / 6), s30 = 0.5;
+  const P3 = (x, y, z) => [(x - y) * c30, (x + y) * s30 - z];
+  const all = [{ x: 0, y: 0, z: -p.base, l: p.L, w: p.W, h: p.base, pal: true }, ...p.boxes];
+  // khung bao → tỉ lệ
+  let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+  for (const b of all) for (const x of [b.x, b.x + b.l]) for (const y of [b.y, b.y + b.w]) for (const z of [b.z, b.z + b.h]) {
+    const [u, v] = P3(x, y, z); u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+  }
+  const pad = 70, k = Math.min((W - 2 * pad) / (u1 - u0), (H - 2 * pad) / (v1 - v0));
+  const ox = W / 2 - (u0 + u1) / 2 * k, oy = H / 2 - (v0 + v1) / 2 * k;
+  const S = (x, y, z) => { const [u, v] = P3(x, y, z); return [ox + u * k, oy + v * k]; };
+  const poly = (pts, fill) => { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fillStyle = fill; g.fill(); g.strokeStyle = '#1d2733'; g.lineWidth = 0.8; g.stroke(); };
+  const shade = (hex, f) => { const m = /^#?([0-9a-f]{6})$/i.exec(hex || '') ; const n = m ? parseInt(m[1], 16) : 0x999999; return `rgb(${[n >> 16, (n >> 8) & 255, n & 255].map(v => Math.round(v * f)).join(',')})`; };
+  // thứ tự vẽ: hộp phía sau (x, y, z nhỏ hơn) vẽ trước
+  const behind = (a, b) => a.x + a.l <= b.x + 0.5 || a.y + a.w <= b.y + 0.5 || a.z + a.h <= b.z + 0.5;
+  const rest = all.slice(), order = [];
+  while (rest.length) {
+    let i = rest.findIndex(a => !rest.some(b => b !== a && behind(b, a)));
+    if (i < 0) i = rest.reduce((m, b, j) => (b.x + b.y + b.z < rest[m].x + rest[m].y + rest[m].z ? j : m), 0);
+    order.push(rest.splice(i, 1)[0]);
+  }
+  for (const b of order) {
+    const col = b.pal ? '#b08350' : colorOf(b.t), { x, y, z, l, w, h } = b;
+    poly([S(x, y, z + h), S(x + l, y, z + h), S(x + l, y + w, z + h), S(x, y + w, z + h)], shade(col, 1));     // mặt trên
+    poly([S(x + l, y, z), S(x + l, y + w, z), S(x + l, y + w, z + h), S(x + l, y, z + h)], shade(col, 0.78)); // mặt +X
+    poly([S(x, y + w, z), S(x + l, y + w, z), S(x + l, y + w, z + h), S(x, y + w, z + h)], shade(col, 0.62)); // mặt +Y
+  }
+  // kích thước: dài (cạnh X), rộng (cạnh Y), cao tổng
+  g.fillStyle = '#14243a'; g.font = 'bold 15px Segoe UI, Arial';
+  const dim = (a, b, txt, dx, dy) => { g.strokeStyle = '#d64545'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(a[0] + dx, a[1] + dy); g.lineTo(b[0] + dx, b[1] + dy); g.stroke(); g.fillText(txt, (a[0] + b[0]) / 2 + dx * 2.2, (a[1] + b[1]) / 2 + dy * 2.2); };
+  const zb = -p.base, top = p.top - p.base;
+  dim(S(0, p.W, zb), S(p.L, p.W, zb), `${Math.round(p.L)}`, 0, 22);
+  dim(S(p.L, 0, zb), S(p.L, p.W, zb), `${Math.round(p.W)}`, 22, 10);
+  dim(S(0, p.W, zb), S(0, p.W, top), `${Math.round(p.top)}`, -30, 0);
+  return cv.toDataURL('image/png');
+}
+
+/** Hình nhìn từ trên 1 pallet: mỗi kiện thấy được ở mặt trên cùng, ghi số tầng */
+export function drawPalletTop(p, colorOf, maxW = 420, maxH = 330) {
+  const pad = 26, s = Math.min((maxW - 2 * pad) / p.L, (maxH - 2 * pad) / p.W);
+  const W = Math.round(p.L * s + 2 * pad), H = Math.round(p.W * s + 2 * pad);
+  const { cv, g } = mkCanvas(W, H);
+  const X = x => pad + x * s, Y = y => pad + y * s;
+  g.fillStyle = '#d9c2a0'; g.fillRect(X(0), Y(0), p.L * s, p.W * s);
+  const zs = [...new Set(p.boxes.map(b => Math.round(b.z)))].sort((a, b) => a - b);
+  for (const b of p.boxes.slice().sort((a, b) => a.z - b.z)) rect(g, X(b.x), Y(b.y), b.l * s, b.w * s, colorOf(b.t), '#1d2733', 'T' + (zs.indexOf(Math.round(b.z)) + 1));
+  g.strokeStyle = '#14243a'; g.lineWidth = 2; g.strokeRect(X(0), Y(0), p.L * s, p.W * s);
+  g.fillStyle = '#6b7686'; g.font = '11px Segoe UI, Arial';
+  g.fillText(`${Math.round(p.L)} mm`, W / 2, pad / 2); label(g, `${Math.round(p.W)} mm`, 2, H / 2, -Math.PI / 2, '#6b7686');
+  return { url: cv.toDataURL('image/png'), w: W, h: H };
+}
+
+/** Xuất file PDF chỉ gồm các pallet: trang tổng hợp + mỗi pallet 1 trang (hình 3D, nhìn từ trên, kiện theo tầng). A4 ngang. */
+export async function exportPalletPdf(ctx, progress) {
+  progress('Đang tải thư viện PDF…');
+  await loadScript(JSPDF);
+  const { result: R, project, colorOf, fmt } = ctx;
+  const pals = palletsOf(R);
+  if (!pals.length) throw new Error('Phương án hiện tại không có pallet.');
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape', compress: true });
+  addFonts(pdf, await loadFonts());
+  const PW = 297, PH = 210, M = 12, date = new Date().toLocaleDateString('vi-VN');
+  const name = t => R.items[t]?.name || '';
+  const font = (st, size, rgb = [20, 36, 58]) => { pdf.setFont('Arial', st); pdf.setFontSize(size); pdf.setTextColor(...rgb); };
+  const head = sub => {
+    font('bold', 15); pdf.text(`DANH SÁCH PALLET${project.name ? ' — ' + project.name : ''}`, M, M + 4);
+    font('normal', 9, [107, 118, 134]); pdf.text(`Ngày lập: ${date} · Load Planner by DxH`, PW - M, M + 4, { align: 'right' });
+    if (sub) { font('bold', 12, [138, 90, 31]); pdf.text(sub, M, M + 12); }
+    pdf.setDrawColor(200); pdf.line(M, M + 15, PW - M, M + 15);
+  };
+  const hexRgb = h => { const n = parseInt(String(h).replace('#', ''), 16) || 0; return [n >> 16, (n >> 8) & 255, n & 255]; };
+  const table = (x, y, cols, rows, colors) => { // cols: [[tiêu đề, độ rộng mm, 'r'?]]
+    const rh = 6.2; let cx = x;
+    pdf.setFillColor(245, 247, 250); pdf.rect(x, y, cols.reduce((s, c) => s + c[1], 0), rh, 'F');
+    font('bold', 9);
+    for (const [t, w, a] of cols) { pdf.text(t, a ? cx + w - 1.5 : cx + 1.5, y + 4.3, a ? { align: 'right' } : undefined); cx += w; }
+    font('normal', 9);
+    rows.forEach((r, i) => {
+      const yy = y + rh * (i + 1); cx = x;
+      pdf.setDrawColor(225); pdf.line(x, yy + rh, x + cols.reduce((s, c) => s + c[1], 0), yy + rh);
+      if (colors?.[i]) { pdf.setFillColor(...hexRgb(colors[i])); pdf.rect(x + 1.5, yy + 1.6, 3, 3, 'F'); }
+      cols.forEach(([, w, a], j) => { const t = String(r[j] ?? ''); pdf.text(t, a ? cx + w - 1.5 : cx + 1.5 + (j === 0 && colors?.[i] ? 4.5 : 0), yy + 4.3, a ? { align: 'right' } : undefined); cx += w; });
+    });
+    return y + rh * (rows.length + 1);
+  };
+  const content = p => { const m = new Map(); p.boxes.forEach(b => m.set(b.t, (m.get(b.t) || 0) + 1)); return [...m]; };
+
+  // ----- Trang tổng hợp -----
+  progress('Đang tạo trang tổng hợp…');
+  head(`${pals.length} pallet · ${fmt(pals.reduce((s, p) => s + p.boxes.length, 0))} kiện · ${fmt(pals.reduce((s, p) => s + p.kg, 0), 1)} kg`);
+  let y = M + 20;
+  const sumRows = pals.map(p => [`Pallet #${p.no}`, p.grp, `${Math.round(p.L)}×${Math.round(p.W)}`, fmt(p.top), fmt(p.kg, 1), p.boxes.length,
+    content(p).map(([t, n]) => `${n} × ${name(t)}`).join(', ')]);
+  const perPage = 26;
+  for (let i = 0; i < sumRows.length; i += perPage) {
+    if (i) { pdf.addPage('a4', 'landscape'); head('Tổng hợp (tiếp)'); y = M + 20; }
+    table(M, y, [['Pallet', 24], ['Nhóm', 14], ['Cỡ D×R (mm)', 26], ['Cao (mm)', 20, 'r'], ['Nặng (kg)', 20, 'r'], ['Số kiện', 16, 'r'], ['Hàng trên pallet', PW - 2 * M - 120]],
+      sumRows.slice(i, i + perPage).map(r => { const t = r[6]; return [...r.slice(0, 6), t.length > 120 ? t.slice(0, 117) + '…' : t]; }));
+  }
+
+  // ----- Mỗi pallet 1 trang -----
+  for (const p of pals) {
+    progress(`Đang vẽ pallet #${p.no}…`);
+    pdf.addPage('a4', 'landscape');
+    head(`Pallet #${p.no}${p.grp ? ' · nhóm ' + p.grp : ''} · cỡ ${Math.round(p.L)} × ${Math.round(p.W)} mm · cao ${fmt(p.top)} mm · nặng ${fmt(p.kg, 1)} kg · ${p.boxes.length} kiện`);
+    const iso = drawPalletIso(p, colorOf);
+    pdf.addImage(iso, 'PNG', M, M + 19, 165, 117.3);
+    const top = drawPalletTop(p, colorOf), tw = 105, th = Math.min(80, tw * top.h / top.w);
+    font('bold', 10); pdf.text('Nhìn từ trên (T1, T2… = tầng)', PW - M - tw, M + 22);
+    pdf.addImage(top.url, 'PNG', PW - M - tw, M + 24, th * top.w / top.h, th);
+    // Hàng trên pallet
+    const rows = content(p).map(([t, n]) => { const it = R.items[t]; return [name(t), `${it.l}×${it.w}×${it.h}`, n, fmt(n * (+it.weight || 0), 1)]; });
+    let yy = table(PW - M - tw, M + 30 + th, [['Loại kiện', 47], ['Kích thước', 26], ['SL', 12, 'r'], ['Kg', 20, 'r']], rows, content(p).map(([t]) => colorOf(t)));
+    // Kiện theo tầng
+    const zs = [...new Set(p.boxes.map(b => Math.round(b.z)))].sort((a, b) => a - b);
+    const lay = zs.map((z, i) => { const m = new Map(); p.boxes.filter(b => Math.round(b.z) === z).forEach(b => m.set(b.t, (m.get(b.t) || 0) + 1));
+      return [`T${i + 1}`, fmt(z + p.base), [...m].map(([t, n]) => `${n} × ${name(t)}`).join(', ')]; });
+    const ly = Math.max(M + 146, yy + 4);
+    if (ly < PH - 20) {
+      font('bold', 10); pdf.text('Kiện theo tầng (Z tính từ sàn, gồm cả dày pallet)', M, ly);
+      table(M, ly + 2, [['Tầng', 14], ['Z (mm)', 18, 'r'], ['Kiện', 133]], lay.slice(0, Math.floor((PH - ly - 12) / 6.2) - 1).map(r => [r[0], r[1], r[2].length > 90 ? r[2].slice(0, 87) + '…' : r[2]]));
+    }
+    font('normal', 8, [107, 118, 134]);
+    pdf.text(`Trong cont #${p.cont}`, PW - M, PH - 6, { align: 'right' });
+  }
+  const fname = (project.name || 'Pallet').replace(/[\\/:*?"<>|]+/g, '_');
+  pdf.save(`${fname}_Pallet_${new Date().toISOString().slice(0, 10)}.pdf`);
+  return pals.length;
+}

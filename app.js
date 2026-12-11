@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { orientations, canPlace, computeLoads, cornerBlocks } from './packer.js';
-import { exportPdf, loadScript } from './pdf.js';
+import { exportPdf, exportPalletPdf, loadScript } from './pdf.js';
 const needXLSX = () => loadScript('vendor/xlsx.full.min.js'); // SheetJS 0.18.5 — chỉ tải khi Nhập / Xuất Excel
 
 /* ================== Dữ liệu ================== */
@@ -169,13 +169,14 @@ function initContainer() {
   $('#oStrategy').onchange = e => { o.strategy = e.target.value; save(); markStale('tuỳ chọn'); };
   $('#oMaxC').oninput = e => { o.maxC = +e.target.value; save(); markStale('tuỳ chọn'); };
   // Pallet: gom kiện lên pallet rồi xếp pallet vào cont
-  o.pallet = { on: false, l: 1200, w: 1000, h: 150, weight: 25, maxH: 1800, kg: 1000, stack: false, ...(o.pallet || {}) };
+  o.pallet = { on: false, l: 1200, w: 1000, h: 150, weight: 25, maxH: 1800, kg: 1000, stack: false, even: true, ...(o.pallet || {}) };
   const P = o.pallet, PF = { pL: 'l', pW: 'w', pH: 'h', pKgSelf: 'weight', pMaxH: 'maxH', pKg: 'kg' };
   const palState = () => { $('#palState').textContent = P.on ? `· BẬT ${P.l}×${P.w}, cao ≤ ${P.maxH}` : '· tắt'; $('#palBox').classList.toggle('on', !!P.on); document.body.classList.toggle('pal-on', !!P.on); };
-  $('#pOn').checked = !!P.on; $('#pStack').checked = !!P.stack;
+  $('#pOn').checked = !!P.on; $('#pStack').checked = !!P.stack; $('#pEven').checked = P.even !== false;
   for (const [id, k] of Object.entries(PF)) { $('#' + id).value = P[k] || ''; $('#' + id).oninput = e => { P[k] = +e.target.value || 0; save(); palState(); renderPalGroups(); if (P.on) markStale('pallet'); }; }
   $('#pOn').onchange = e => { P.on = e.target.checked; save(); palState(); markStale('pallet'); };
   $('#pStack').onchange = e => { P.stack = e.target.checked; save(); if (P.on) markStale('pallet'); };
+  $('#pEven').onchange = e => { P.even = e.target.checked; save(); if (P.on) markStale('pallet'); };
   palState();
   // Tên dự án (ô trên thanh trên cùng)
   $('#projName').value = project.name || '';
@@ -735,6 +736,7 @@ function showEmptyCont() {
 function showResult() {
   $('#empty').hidden = true; updatePlaced();
   const R = result;
+  $('#btnPalPdf').hidden = !R.palInfo?.length;
   $('#tabs').innerHTML = R.containers.map((c, i) => `<span class="tab ${i === current ? 'active' : ''}" data-c="${i}" title="Xem container #${i + 1} — ${esc(specOf(c).name)} ${specOf(c).l}×${specOf(c).w}×${specOf(c).h}">#${i + 1} <b class="tab-t">${esc(shortName(specOf(c)))}</b> · ${c.boxes.length} kiện<i class="tab-x" data-del="${i}" title="Xoá container #${i + 1}">✕</i></span>`).join('')
     + `<span class="tab tab-add" data-add="1" title="Thêm 1 container trống">＋ Cont</span>`
     + (R.containers.some(c => !c.boxes.length) && R.containers.length > 1 ? `<span class="tab tab-clear" data-empty="1" title="Xoá các container không có kiện nào">🧹 Xoá cont trống</span>` : '')
@@ -1478,6 +1480,16 @@ $('#pGo').onclick = async e => {
     $('#vWalls').checked = walls; $('#vLabels').checked = labs;
     current = keep; buildScene.keepView = false; showResult();
   }
+};
+
+/* ---- Xuất PDF riêng các pallet (không kèm container) ---- */
+$('#btnPalPdf').onclick = async () => {
+  if (!result?.palInfo?.length) return toast('Phương án hiện tại không có pallet — bật 🧱 Xếp lên pallet rồi bấm ⚡ Xếp tự động.');
+  const busy = $('#busy'); busy.hidden = false;
+  const setMsg = m => { busy.lastChild.textContent = m; };
+  try { const n = await exportPalletPdf({ result, project, colorOf, fmt }, setMsg); toast(`Đã xuất PDF ${n} pallet.`, 4000); }
+  catch (e) { console.error(e); toast('Lỗi xuất PDF pallet: ' + e.message, 6000); }
+  finally { busy.hidden = true; setMsg('Đang tính toán…'); }
 };
 
 /* ================== XẾP TAY (thủ công) ================== */

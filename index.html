@@ -65,6 +65,7 @@
     <button id="btnTemplate" title="Tải file Excel mẫu">📋<span class="bt"> File mẫu</span><span class="bs"> Mẫu</span></button>
     <button id="btnExport" title="Xuất kế hoạch xếp hàng ra Excel">📤<span class="bt"> Xuất Excel</span><span class="bs"> Xuất XLS</span></button>
     <button id="btnPdf" title="Tải file PDF: tổng hợp, hình 3D, trình tự xếp, hình cắt lớp">📄<span class="bt"> Xuất PDF</span><span class="bs"> PDF</span></button>
+    <button id="btnPalPdf" title="Tải file PDF chỉ gồm các pallet (không kèm container): mỗi pallet 1 trang — hình 3D, nhìn từ trên, hàng theo tầng" hidden>🧱<span class="bt"> PDF pallet</span><span class="bs"> Pallet</span></button>
     <button id="btnPrint" title="In báo cáo kế hoạch xếp hàng">🖨<span class="bt"> In</span><span class="bs"> In</span></button>
     <span class="sep"></span>
     <a href="huong-dan.html" target="_blank" class="help-link" title="Hướng dẫn sử dụng (mở tab mới)">❓<span class="bt"> Hướng dẫn</span></a>
@@ -115,6 +116,7 @@
           <label>Tải tối đa / pallet (kg)<input type="number" id="pKg" min="0" placeholder="∞"></label>
         </div>
         <div id="palGroups" class="pal-groups"></div>
+        <label class="chk"><input type="checkbox" id="pEven"> Chia đều hàng cho các pallet cùng nhóm (vd 34 kiện / 2 pallet → 17 + 17), không dồn đầy pallet đầu</label>
         <label class="chk"><input type="checkbox" id="pStack"> Cho chồng pallet lên nhau (khi mọi kiện trên pallet đều cho xếp chồng)</label>
         <div class="legend-help">Chọn nhóm pallet cho từng loại kiện ở cột <b>Pallet</b> trong bảng kiện: cùng nhóm (A, B…) gom chung pallet, khác nhóm không lẫn, <b>Rời</b> = xếp thẳng vào cont. Kiện không vừa pallet (quá khổ / quá nặng) cũng được xếp rời vào cont. Bấm <b>Xếp tự động</b> sau khi đổi.</div>
       </details>
