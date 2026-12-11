@@ -403,3 +403,8 @@ body.manual-on #items th.mcol { color: #a35a00; }
 body.pal-on #items .palcol { display: table-cell; background: #fbf3e8; }
 body.pal-on #items th.palcol { color: #8a5a1f; cursor: pointer; }
 #items td.palcol select { width: 52px; }
+.pal-groups { margin: 6px 0; }
+.pal-groups .pg-h { font-weight: 600; color: #8a5a1f; margin-bottom: 4px; } .pal-groups .pg-h small { font-weight: 400; color: #888; }
+.pal-groups .pg-t { border-collapse: collapse; font-size: 12px; width: 100%; }
+.pal-groups .pg-t th, .pal-groups .pg-t td { padding: 2px 3px; text-align: center; border-bottom: 1px solid #eee; }
+.pal-groups .pg-t input { width: 58px; padding: 2px 3px; }

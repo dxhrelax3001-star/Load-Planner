@@ -70,23 +70,33 @@ function solve(items, container, fleet, opt, fixed) {
  *  rồi bung từng pallet thành tấm pallet + các kiện trên nó để hiển thị / xếp tay / xuất báo cáo như bình thường. */
 function planWithPallets(items, fleet, opt) {
   const P = opt.pallet;
+  // Cỡ pallet của nhóm g: thông số chung, ô nào của nhóm có nhập (> 0) thì dùng giá trị riêng
+  const specG = g => { const o = (P.groups || {})[g] || {}, r = { ...P }; for (const k of ['l', 'w', 'h', 'weight', 'maxH', 'kg']) if (+o[k] > 0) r[k] = +o[k]; return r; };
   // Gom theo nhóm pallet (A, B, C…): kiện khác nhóm không bao giờ chung 1 pallet; noPallet = xếp rời
   const grpOf = it => String(it.palGroup || 'A');
   const keys = [...new Set(items.filter(it => !it.noPallet && it.qty > 0).map(grpOf))].sort();
-  const pallets = [], palGrp = [], loose = [];
+  const pallets = [], palGrp = [], palSpec = [], loose = [];
   for (const g of keys) {
-    const r = palletize(items.map(it => (!it.noPallet && grpOf(it) === g) ? it : { ...it, qty: 0 }), P, opt);
-    for (const bx of r.pallets) { pallets.push(bx); palGrp.push(g); }
+    const S = specG(g);
+    const r = palletize(items.map(it => (!it.noPallet && grpOf(it) === g) ? it : { ...it, qty: 0 }), S, opt);
+    for (const bx of r.pallets) { pallets.push(bx); palGrp.push(g); palSpec.push(S); }
     loose.push(...r.loose);
   }
   items.forEach((it, t) => { if (it.noPallet) for (let i = 0; i < Math.max(0, Math.floor(it.qty || 0)); i++) loose.push({ ...it, typeIndex: t, seq: i + 1 }); });
-  const pt = items.length; // chỉ số loại "Pallet" thêm vào cuối danh sách kiện
+  // Mỗi cỡ pallet khác nhau = 1 dòng "Pallet …" thêm vào cuối danh sách kiện
+  const sizeKey = S => `${+S.l}×${+S.w}×${+S.h}×${+S.weight}`;
+  const palTypes = [], palT = palSpec.map(S => {
+    const k = sizeKey(S); let t = palTypes.findIndex(p => p.k === k);
+    if (t < 0) { t = palTypes.length; palTypes.push({ k, S, qty: 0, grps: new Set() }); }
+    palTypes[t].qty++; return t;
+  });
+  palGrp.forEach((g, i) => palTypes[palT[i]].grps.add(g));
   const looseN = items.map(() => 0); loose.forEach(u => looseN[u.typeIndex]++);
   const V = [
     ...pallets.map((bx, i) => {
-      const top = bx.reduce((m, b) => Math.max(m, b.z + b.h), 0);
-      return { name: 'Pallet ' + (i + 1) + ' (' + palGrp[i] + ')', l: +P.l, w: +P.w, h: +P.h + top, qty: 1, rotate: 'upright',
-        weight: +P.weight + bx.reduce((s, b) => s + b.unit.weight, 0),
+      const S = palSpec[i], top = bx.reduce((m, b) => Math.max(m, b.z + b.h), 0);
+      return { name: 'Pallet ' + (i + 1) + ' (' + palGrp[i] + ')', l: +S.l, w: +S.w, h: +S.h + top, qty: 1, rotate: 'upright',
+        weight: +S.weight + bx.reduce((s, b) => s + b.unit.weight, 0),
         stackable: !!P.stack && bx.every(b => b.unit.stackable), maxLoad: 0, floorOnly: !P.stack,
         priority: Math.min(...bx.map(b => b.unit.priority || 1)), _pal: i };
     }),
@@ -98,11 +108,11 @@ function planWithPallets(items, fleet, opt) {
     for (const b of c.boxes) {
       const u = b.unit;
       if (u._pal == null) { out.push({ x: b.x, y: b.y, z: b.z, l: b.l, w: b.w, h: b.h, t: u._t }); continue; }
-      const rot = Math.abs(b.l - +P.l) > 0.5; // pallet bị xoay 90° trong cont
-      out.push({ x: b.x, y: b.y, z: b.z, l: b.l, w: b.w, h: +P.h, t: pt, pal: u._pal + 1 });
+      const S = palSpec[u._pal], rot = Math.abs(b.l - +S.l) > 0.5; // pallet bị xoay 90° trong cont
+      out.push({ x: b.x, y: b.y, z: b.z, l: b.l, w: b.w, h: +S.h, t: items.length + palT[u._pal], pal: u._pal + 1 });
       for (const q of pallets[u._pal]) {
-        const lx = rot ? q.y : q.x, ly = rot ? +P.l - (q.x + q.l) : q.y;
-        out.push({ x: b.x + lx, y: b.y + ly, z: b.z + +P.h + q.z, l: rot ? q.w : q.l, w: rot ? q.l : q.w, h: q.h, t: q.unit.typeIndex, pal: u._pal + 1 });
+        const lx = rot ? q.y : q.x, ly = rot ? +S.l - (q.x + q.l) : q.y;
+        out.push({ x: b.x + lx, y: b.y + ly, z: b.z + +S.h + q.z, l: rot ? q.w : q.l, w: rot ? q.l : q.w, h: q.h, t: q.unit.typeIndex, pal: u._pal + 1 });
       }
     }
     out.forEach((b, i) => { b.step = i + 1; b.loadOn = 0; });
@@ -110,14 +120,18 @@ function planWithPallets(items, fleet, opt) {
   });
   const unplaced = {};
   for (const u of r.unplaced) {
-    if (u._pal == null) unplaced[u._t] = (unplaced[u._t] || 0) + 1;
-    else { unplaced[pt] = (unplaced[pt] || 0) + 1; for (const q of pallets[u._pal]) unplaced[q.unit.typeIndex] = (unplaced[q.unit.typeIndex] || 0) + 1; }
+    if (u._pal == null) { unplaced[u._t] = (unplaced[u._t] || 0) + 1; continue; }
+    const pt = items.length + palT[u._pal];
+    unplaced[pt] = (unplaced[pt] || 0) + 1;
+    for (const q of pallets[u._pal]) unplaced[q.unit.typeIndex] = (unplaced[q.unit.typeIndex] || 0) + 1;
   }
-  const palItem = { name: `Pallet ${P.l}×${P.w}`, l: +P.l, w: +P.w, h: +P.h, weight: +P.weight, qty: pallets.length, rotate: 'upright',
-    stackable: true, maxLoad: 0, floorOnly: false, priority: 1, color: PAL_COLOR, pallet: true };
-  const palInfo = pallets.map((bx, i) => ({ no: i + 1, grp: palGrp[i], n: bx.length, h: +P.h + bx.reduce((m, b) => Math.max(m, b.z + b.h), 0),
-    kg: +P.weight + bx.reduce((s, b) => s + b.unit.weight, 0), vol: bx.reduce((s, b) => s + b.l * b.w * b.h, 0) }));
+  const extraItems = palTypes.map(p => ({ name: `Pallet ${+p.S.l}×${+p.S.w}` + (palTypes.length > 1 ? ` (nhóm ${[...p.grps].join(', ')})` : ''),
+    l: +p.S.l, w: +p.S.w, h: +p.S.h, weight: +p.S.weight, qty: p.qty, rotate: 'upright',
+    stackable: true, maxLoad: 0, floorOnly: false, priority: 1, color: PAL_COLOR, pallet: true }));
+  const palInfo = pallets.map((bx, i) => ({ no: i + 1, grp: palGrp[i], base: +palSpec[i].h, maxH: +palSpec[i].maxH, n: bx.length,
+    h: +palSpec[i].h + bx.reduce((m, b) => Math.max(m, b.z + b.h), 0),
+    kg: +palSpec[i].weight + bx.reduce((s, b) => s + b.unit.weight, 0), vol: bx.reduce((s, b) => s + b.l * b.w * b.h, 0) }));
   const totalUnits = items.reduce((s, it) => s + (it.qty || 0), 0) + pallets.length;
-  return { ok: true, strategy: r.strategy, containers, unplaced, totalUnits, extraItems: pallets.length ? [palItem] : [], palInfo, looseCount: loose.length,
+  return { ok: true, strategy: r.strategy, containers, unplaced, totalUnits, extraItems, palInfo, looseCount: loose.length,
     looseChosen: loose.filter(u => u.noPallet).length };
 }
