@@ -306,7 +306,7 @@ function setPalGroup(it, g) {
   else { delete it.noPallet; if (g === 'A') delete it.palGroup; else it.palGroup = g; }
 }
 // Bảng "Cỡ pallet theo nhóm" trong mục 🧱: chỉ hiện các nhóm đang dùng; ô trống = theo thông số chung ở trên
-const PG_F = [['l', 'Dài'], ['w', 'Rộng'], ['h', 'Dày'], ['weight', 'Kg pallet'], ['maxH', 'Cao tối đa'], ['kg', 'Tải tối đa'], ['count', 'Số pallet']];
+const PG_F = [['l', 'Dài'], ['w', 'Rộng'], ['h', 'Dày'], ['weight', 'Kg pallet'], ['maxH', 'Cao tối đa'], ['count', 'Số pallet']];
 function renderPalGroups() {
   const box = $('#palGroups'); if (!box) return;
   const P = project.opt.pallet || {}, used = [...new Set(project.items.filter(it => !it.noPallet).map(it => it.palGroup || 'A'))].sort();
@@ -1557,7 +1557,7 @@ const palOpt = () => project.opt.pallet || {};
 /** Cỡ pallet của nhóm g (giống worker): thông số chung, ô riêng của nhóm (> 0) ghi đè */
 function palSpecOf(g) {
   const P = palOpt(), o = (P.groups || {})[g] || {}, r = { l: +P.l, w: +P.w, h: +P.h, weight: +P.weight, maxH: +P.maxH, kg: +P.kg };
-  for (const k of Object.keys(r)) if (+o[k] > 0) r[k] = +o[k];
+  for (const k of Object.keys(r)) if (k !== 'kg' && +o[k] > 0) r[k] = +o[k];
   return r;
 }
 /** spec "container" cho 1 pallet nhóm g */

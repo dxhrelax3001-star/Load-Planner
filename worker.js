@@ -69,7 +69,7 @@ function solve(items, container, fleet, opt, fixed) {
 }
 
 /** Cỡ pallet của nhóm g: thông số chung, ô nào của nhóm có nhập (> 0) thì dùng giá trị riêng */
-const specG = (P, g) => { const o = (P.groups || {})[g] || {}, r = { ...P, count: 0 }; for (const k of ['l', 'w', 'h', 'weight', 'maxH', 'kg', 'count']) if (+o[k] > 0) r[k] = +o[k]; return r; };
+const specG = (P, g) => { const o = (P.groups || {})[g] || {}, r = { ...P, count: 0 }; for (const k of ['l', 'w', 'h', 'weight', 'maxH', 'count']) if (+o[k] > 0) r[k] = +o[k]; return r; };
 const grpOf = it => String(it.palGroup || 'A');
 
 /** Giai đoạn 1: gom kiện lên pallet · Giai đoạn 2: xếp pallet (coi như 1 khối) + kiện rời vào cont,
