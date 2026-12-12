@@ -817,6 +817,18 @@ function analyzePlan(R = result) {
       const v = waste.reduce((s, b) => s + b.l * b.w * (C.h - b.h), 0) / 1e9;
       add('tip', `${tag}: ${waste.length} kiện <b>không cho xếp chồng</b> đặt trên sàn, phía trên bỏ trống ~${fmt(v, 1)} m³ — nếu được, cho xếp chồng có giới hạn (cột <b>Chịu tải</b>) để tiết kiệm chỗ.`, i);
     }
+    // 4a. Pallet đang chồng lên pallet nhóm khác → chỉ chỗ chỉnh cột "Cho chồng"
+    if (R.palInfo?.length) {
+      const bases = c.boxes.filter(b => items[b.t]?.pallet && b.pal);
+      const pairs = new Map();
+      for (const b of bases) if (b.z > 1) {
+        const u = bases.find(o => o !== b && Math.abs(o.z + (R.palInfo[o.pal - 1]?.h || 0) - b.z) < 2 && overlapXY(o, b));
+        const gU = R.palInfo[b.pal - 1]?.grp, gD = u && R.palInfo[u.pal - 1]?.grp;
+        if (gU && gD && gU !== gD) pairs.set(`${gU}>${gD}`, (pairs.get(`${gU}>${gD}`) || 0) + 1);
+      }
+      if (pairs.size) add('info', `${tag}: ${[...pairs].map(([k, n]) => { const [a, d] = k.split('>'); return `${n} pallet nhóm <b>${a}</b> đang chồng lên pallet nhóm <b>${d}</b>`; }).join(', ')}`
+        + ` — không muốn thì đặt cột <b>Cho chồng</b> của nhóm dưới = <i>Chỉ cùng nhóm</i> hoặc <i>Không</i>: <a href="#" class="go-palstack">mở bảng Cho chồng</a>`);
+    }
     // 4b. Pallet không chồng → phía trên pallet bỏ trống
     if (R.palInfo?.length && !project.opt.pallet?.stack) {
       const pb = c.boxes.filter(b => items[b.t]?.pallet && b.z < 1 && b.pal);
@@ -1662,6 +1674,14 @@ function palEditTips(R) {
   return tips;
 }
 $('#btnPalEdit').onclick = () => enterPalEdit();
+// Link "mở bảng Cho chồng" trong Gợi ý: mở mục 🧱, cuộn tới bảng theo nhóm
+document.addEventListener('click', e => {
+  const a = e.target.closest('.go-palstack'); if (!a) return;
+  e.preventDefault(); e.stopPropagation();
+  $('#palBox').open = true;
+  const sel = document.querySelector('#palGroups select'); (sel || $('#palBox')).scrollIntoView({ behavior: 'smooth', block: 'center' });
+  if (sel) { sel.focus(); sel.closest('table')?.classList.add('flash'); setTimeout(() => sel.closest('table')?.classList.remove('flash'), 1600); }
+}, true);
 $('#btnPalEdit2').onclick = () => enterPalEdit();
 $('#peFill').onclick = () => palFill();
 $('#peApply').onclick = () => applyPalEdit();
