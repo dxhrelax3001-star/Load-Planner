@@ -81,7 +81,7 @@ function planWithPallets(items, fleet, opt) {
   const pallets = [], palGrp = [], palSpec = [], loose = [];
   for (const g of keys) {
     let S = specG(P, g);
-    if (P.auto) S = growSpec(S, items.filter(it => !it.noPallet && grpOf(it) === g), fleet);
+    if (P.auto !== false) S = growSpec(S, items.filter(it => !it.noPallet && grpOf(it) === g), fleet);
     const r = palletize(items.map(it => (!it.noPallet && grpOf(it) === g) ? it : { ...it, qty: 0 }), S, opt);
     for (const bx of r.pallets) { pallets.push(bx); palGrp.push(g); palSpec.push(S); }
     loose.push(...r.loose);
@@ -178,7 +178,7 @@ function trimPallets(pallets, palGrp, palSpec, orig) {
 function loadPallets(items, fleet, opt, pallets, palGrp, palSpec, loose) {
   const P = opt.pallet;
   let palAuto = null;
-  if (P.auto && pallets.length) {
+  if (P.auto !== false && pallets.length) {
     const t = trimPallets(pallets, palGrp, palSpec, palGrp.map((g, i) => palSpec[i]._orig || specG(P, g)));
     palSpec = t.palSpec; palAuto = t.changes;
   }

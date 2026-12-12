@@ -169,10 +169,10 @@ function initContainer() {
   $('#oStrategy').onchange = e => { o.strategy = e.target.value; save(); markStale('tuỳ chọn'); };
   $('#oMaxC').oninput = e => { o.maxC = +e.target.value; save(); markStale('tuỳ chọn'); };
   // Pallet: gom kiện lên pallet rồi xếp pallet vào cont
-  o.pallet = { on: false, l: 1200, w: 1000, h: 150, weight: 25, maxH: 1800, kg: 1000, stack: false, even: true, ...(o.pallet || {}) };
+  o.pallet = { on: false, l: 1200, w: 1000, h: 150, weight: 25, maxH: 1800, kg: 1000, stack: false, even: true, auto: true, ...(o.pallet || {}) };
   const P = o.pallet, PF = { pL: 'l', pW: 'w', pH: 'h', pKgSelf: 'weight', pMaxH: 'maxH', pKg: 'kg' };
   const palState = () => { $('#palState').textContent = P.on ? `· BẬT ${P.l}×${P.w}, cao ≤ ${P.maxH}` : '· tắt'; $('#palBox').classList.toggle('on', !!P.on); document.body.classList.toggle('pal-on', !!P.on); };
-  $('#pOn').checked = !!P.on; $('#pStack').checked = !!P.stack; $('#pEven').checked = P.even !== false; $('#pAuto').checked = !!P.auto;
+  $('#pOn').checked = !!P.on; $('#pStack').checked = !!P.stack; $('#pEven').checked = P.even !== false; $('#pAuto').checked = P.auto !== false;
   for (const [id, k] of Object.entries(PF)) { $('#' + id).value = P[k] || ''; $('#' + id).oninput = e => { P[k] = +e.target.value || 0; save(); palState(); renderPalGroups(); if (P.on) markStale('pallet'); }; }
   $('#pOn').onchange = e => { P.on = e.target.checked; save(); palState(); markStale('pallet'); };
   $('#pStack').onchange = e => { P.stack = e.target.checked; save(); if (P.on) markStale('pallet'); };
