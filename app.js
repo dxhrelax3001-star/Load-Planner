@@ -290,6 +290,7 @@ $('#items tbody').addEventListener('input', e => {
   else if (el.type === 'number') it[k] = el.value === '' ? 0 : +el.value;
   else it[k] = el.value;
   save(); updateItemSum();
+  if (k === 'qty' || k === 'per') renderPalGroups(); // cột Số loại/kiện của bảng pallet theo nhóm
   if (k === 'set') return; // xử lý ở sự kiện change (tránh vẽ lại bảng khi đang gõ)
   if (k === 'per' && setN(setOf(it)) != null) { it.qty = (+it.per || 1) * setN(setOf(it)); tr.querySelector('input.qty').value = it.qty; save(); updateItemSum(); }
   // Đang xếp tay: đổi số lượng / tên thì cột "✋ còn …" cập nhật ngay
