@@ -953,7 +953,36 @@ let group = null, boxMeshes = [], labels = [];
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
 const unitEdges = new THREE.EdgesGeometry(unitBox);
 const edgeMat = new THREE.LineBasicMaterial({ color: 0x1d2733, transparent: true, opacity: 0.55 });
-const SHARED = new Set([unitBox, unitEdges, edgeMat]); // hình / vật liệu dùng chung: không giải phóng khi dựng lại cảnh
+// Pallet gỗ: vật liệu dùng chung cho các thanh ván / gù
+const woodTop = new THREE.MeshLambertMaterial({ color: 0xd9a86c }), woodDark = new THREE.MeshLambertMaterial({ color: 0xb98a55 });
+const woodEdge = new THREE.LineBasicMaterial({ color: 0x6b4a26, transparent: true, opacity: 0.6 });
+const SHARED = new Set([unitBox, unitEdges, edgeMat, woodTop, woodDark, woodEdge]);
+/** Dựng hình pallet gỗ (ván mặt, ván ngang + 9 gù, ván đáy) làm con của mesh khối pallet (toạ độ khối đơn vị −0.5…0.5).
+ *  Mesh gốc vẫn giữ để chọn / ẩn hiện theo bước như mọi kiện, chỉ không vẽ ra. */
+function palletBoards(mesh, b) {
+  mesh.material.visible = false;
+  const long = b.l >= b.w, Lm = long ? b.l : b.w, Wm = long ? b.w : b.l; // chiều dài / rộng pallet (mm)
+  // thêm 1 thanh: u = dọc chiều dài, v = ngang chiều rộng (phần 0..1, tâm + kích thước), y = cao (0..1)
+  const add = (u, du, v, dv, y, dy, mat) => {
+    const m = new THREE.Mesh(unitBox, mat);
+    const [cx, sx, cz, sz] = long ? [u, du, v, dv] : [v, dv, u, du];
+    m.position.set(cx - 0.5, y + dy / 2 - 0.5, cz - 0.5); m.scale.set(sx, dy, sz);
+    m.add(new THREE.LineSegments(unitEdges, woodEdge));
+    mesh.add(m);
+  };
+  const fu = mm => Math.min(0.4, mm / Lm), fv = mm => Math.min(0.4, mm / Wm);
+  const Y = { bot: 0, bh: 0.15, blk: 0.15, kh: 0.55, crs: 0.70, ch: 0.15, top: 0.85, th: 0.15 };
+  const at3 = (f, s) => [s / 2, 0.5, 1 - s / 2]; // 3 vị trí: mép đầu, giữa, mép cuối
+  // ván đáy: 3 thanh dọc chiều dài
+  for (const v of at3(0, fv(100))) add(0.5, 1, v, fv(100), Y.bot, Y.bh, woodDark);
+  // 9 gù đỡ
+  for (const u of at3(0, fu(145))) for (const v of at3(0, fv(100))) add(u, fu(145), v, fv(100), Y.blk, Y.kh, woodDark);
+  // ván ngang (chạy theo chiều rộng) nằm trên gù
+  for (const u of at3(0, fu(145))) add(u, fu(145), 0.5, 1, Y.crs, Y.ch, woodDark);
+  // ván mặt: số thanh theo chiều rộng (~1 thanh / 200 mm, tối thiểu 5), chạy theo chiều dài
+  const n = Math.max(5, Math.round(Wm / 200)), bw = fv(Math.min(145, Wm / n * 0.72));
+  for (let i = 0; i < n; i++) add(0.5, 1, bw / 2 + (1 - bw) * i / (n - 1), bw, Y.top, Y.th, woodTop);
+} // hình / vật liệu dùng chung: không giải phóng khi dựng lại cảnh
 
 function resize() {
   const r = viewer.getBoundingClientRect();
@@ -1126,7 +1155,8 @@ function buildScene() {
     const g = 0.004; // khe hở hiển thị
     mesh.scale.set(Math.max(0.001, b.l / 1000 - g), Math.max(0.001, b.h / 1000 - g), Math.max(0.001, b.w / 1000 - g));
     mesh.position.copy(pos);
-    const e = new THREE.LineSegments(unitEdges, edgeMat); mesh.add(e);
+    if (R.items[b.t]?.pallet) palletBoards(mesh, b);
+    else { const e = new THREE.LineSegments(unitEdges, edgeMat); mesh.add(e); }
     mesh.userData = b;
     group.add(mesh); boxMeshes.push(mesh);
   }

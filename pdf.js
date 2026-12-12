@@ -597,12 +597,25 @@ export function palletsOf(R) {
   return out.sort((a, b) => a.no - b.no);
 }
 
+/** Các thanh gỗ của 1 pallet (mm, mặt trên pallet ở z = 0): ván đáy, 9 gù, ván ngang, ván mặt — giống hình 3D trong app */
+function palletParts(L, W, H) {
+  const out = [], add = (x, l, y, w, z, h, col) => out.push({ x, y, z: z - H, l, w, h, pal: col });
+  const bu = Math.min(145, L * 0.4), bv = Math.min(100, W * 0.4), at = (span, s) => [0, (span - s) / 2, span - s];
+  const top = '#d9a86c', dark = '#b98a55';
+  for (const y of at(W, bv)) add(0, L, y, bv, 0, H * 0.15, dark);
+  for (const x of at(L, bu)) for (const y of at(W, bv)) add(x, bu, y, bv, H * 0.15, H * 0.55, dark);
+  for (const x of at(L, bu)) add(x, bu, 0, W, H * 0.70, H * 0.15, dark);
+  const n = Math.max(5, Math.round(W / 200)), bw = Math.min(145, W / n * 0.72);
+  for (let i = 0; i < n; i++) add(0, L, (W - bw) * i / (n - 1), bw, H * 0.85, H * 0.15, top);
+  return out;
+}
+
 /** Vẽ hình chiếu trục đo (isometric) 1 pallet lên canvas: tấm pallet nâu + các kiện, kèm kích thước */
 export function drawPalletIso(p, colorOf, W = 900, H = 640) {
   const { cv, g } = mkCanvas(W, H);
   const c30 = Math.cos(Math.PI / 6), s30 = 0.5;
   const P3 = (x, y, z) => [(x - y) * c30, (x + y) * s30 - z];
-  const all = [{ x: 0, y: 0, z: -p.base, l: p.L, w: p.W, h: p.base, pal: true }, ...p.boxes];
+  const all = [...palletParts(p.L, p.W, p.base), ...p.boxes];
   // khung bao → tỉ lệ
   let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
   for (const b of all) for (const x of [b.x, b.x + b.l]) for (const y of [b.y, b.y + b.w]) for (const z of [b.z, b.z + b.h]) {
@@ -613,16 +626,25 @@ export function drawPalletIso(p, colorOf, W = 900, H = 640) {
   const S = (x, y, z) => { const [u, v] = P3(x, y, z); return [ox + u * k, oy + v * k]; };
   const poly = (pts, fill) => { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fillStyle = fill; g.fill(); g.strokeStyle = '#1d2733'; g.lineWidth = 0.8; g.stroke(); };
   const shade = (hex, f) => { const m = /^#?([0-9a-f]{6})$/i.exec(hex || '') ; const n = m ? parseInt(m[1], 16) : 0x999999; return `rgb(${[n >> 16, (n >> 8) & 255, n & 255].map(v => Math.round(v * f)).join(',')})`; };
-  // thứ tự vẽ: hộp phía sau (x, y, z nhỏ hơn) vẽ trước
-  const behind = (a, b) => a.x + a.l <= b.x + 0.5 || a.y + a.w <= b.y + 0.5 || a.z + a.h <= b.z + 0.5;
-  const rest = all.slice(), order = [];
-  while (rest.length) {
-    let i = rest.findIndex(a => !rest.some(b => b !== a && behind(b, a)));
-    if (i < 0) i = rest.reduce((m, b, j) => (b.x + b.y + b.z < rest[m].x + rest[m].y + rest[m].z ? j : m), 0);
-    order.push(rest.splice(i, 1)[0]);
-  }
+  // thứ tự vẽ: pallet (luôn nằm dưới hàng) vẽ trước, rồi đến kiện; trong mỗi phần hộp phía sau vẽ trước.
+  // Chỉ xét "nằm sau" giữa 2 hộp có hình chiếu chồng nhau (tránh ràng buộc thừa gây vòng lặp thứ tự)
+  const bb = b => { let a0 = Infinity, a1 = -Infinity, c0 = Infinity, c1 = -Infinity;
+    for (const x of [b.x, b.x + b.l]) for (const y of [b.y, b.y + b.w]) for (const z of [b.z, b.z + b.h]) { const [u, v] = P3(x, y, z); a0 = Math.min(a0, u); a1 = Math.max(a1, u); c0 = Math.min(c0, v); c1 = Math.max(c1, v); }
+    return [a0, a1, c0, c1]; };
+  const ov = (a, b) => a._bb[0] < b._bb[1] - 0.5 && b._bb[0] < a._bb[1] - 0.5 && a._bb[2] < b._bb[3] - 0.5 && b._bb[2] < a._bb[3] - 0.5;
+  const behind = (a, b) => ov(a, b) && (a.x + a.l <= b.x + 0.5 || a.y + a.w <= b.y + 0.5 || a.z + a.h <= b.z + 0.5);
+  const sortPart = list => {
+    const rest = list.map(b => ({ ...b, _bb: bb(b) })), out = [];
+    while (rest.length) {
+      let i = rest.findIndex(a => !rest.some(b => b !== a && behind(b, a)));
+      if (i < 0) i = rest.reduce((m, b, j) => (b.x + b.y + b.z < rest[m].x + rest[m].y + rest[m].z ? j : m), 0);
+      out.push(rest.splice(i, 1)[0]);
+    }
+    return out;
+  };
+  const order = [...sortPart(all.filter(b => b.pal)), ...sortPart(all.filter(b => !b.pal))];
   for (const b of order) {
-    const col = b.pal ? '#b08350' : colorOf(b.t), { x, y, z, l, w, h } = b;
+    const col = b.pal || colorOf(b.t), { x, y, z, l, w, h } = b;
     poly([S(x, y, z + h), S(x + l, y, z + h), S(x + l, y + w, z + h), S(x, y + w, z + h)], shade(col, 1));     // mặt trên
     poly([S(x + l, y, z), S(x + l, y + w, z), S(x + l, y + w, z + h), S(x + l, y, z + h)], shade(col, 0.78)); // mặt +X
     poly([S(x, y + w, z), S(x + l, y + w, z), S(x + l, y + w, z + h), S(x, y + w, z + h)], shade(col, 0.62)); // mặt +Y
