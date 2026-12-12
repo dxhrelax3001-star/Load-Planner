@@ -312,14 +312,15 @@ function renderPalGroups() {
   const P = project.opt.pallet || {}, used = [...new Set(project.items.filter(it => !it.noPallet).map(it => it.palGroup || 'A'))].sort();
   if (!used.length) { box.innerHTML = ''; return; }
   box.innerHTML = `<div class="pg-h">Cỡ pallet & số pallet theo nhóm <small>(ô trống = theo thông số chung ở trên · Số pallet trống = máy tự tính)</small></div>
-    <table class="pg-t"><tr><th>Nhóm</th>${PG_F.map(([, t]) => `<th>${t}</th>`).join('')}<th>Số loại kiện</th></tr>`
-    + used.map(g => `<tr><td><b>${g}</b></td>${PG_F.map(([k]) => `<td><input type="number" min="0" data-pg="${g}" data-pk="${k}" value="${+(P.groups?.[g]?.[k]) || ''}" placeholder="${k === 'count' ? 'tự động' : P[k] || (k === 'kg' ? '∞' : '')}" ${k === 'count' ? 'class="pg-cnt" title="Số pallet của nhóm này: hàng chia đều cho đúng số pallet; hàng không đủ chỗ sẽ xếp rời. Để trống = máy tự tính số pallet ít nhất"' : ''}></td>`).join('')}<td class="c">${project.items.filter(it => !it.noPallet && (it.palGroup || 'A') === g).length}</td></tr>`).join('')
+    <table class="pg-t"><tr><th>Nhóm</th><th title="Cho pallet khác đặt lên trên pallet nhóm này">Cho chồng</th>${PG_F.map(([, t]) => `<th>${t}</th>`).join('')}<th>Số loại kiện</th></tr>`
+    + used.map(g => `<tr><td><b>${g}</b></td><td><select data-pg="${g}" data-pk="stack" title="Cho pallet khác đặt lên trên pallet nhóm ${g}: Theo chung = theo ô 'Cho chồng pallet lên nhau' · Mọi nhóm · Chỉ cùng nhóm ${g} · Không">${[['', 'Theo chung'], ['all', 'Mọi nhóm'], ['same', 'Chỉ cùng nhóm'], ['no', 'Không']].map(([v, t]) => `<option value="${v}" ${(P.groups?.[g]?.stack || '') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></td>${PG_F.map(([k]) => `<td><input type="number" min="0" data-pg="${g}" data-pk="${k}" value="${+(P.groups?.[g]?.[k]) || ''}" placeholder="${k === 'count' ? 'tự động' : P[k] || (k === 'kg' ? '∞' : '')}" ${k === 'count' ? 'class="pg-cnt" title="Số pallet của nhóm này: hàng chia đều cho đúng số pallet; hàng không đủ chỗ sẽ xếp rời. Để trống = máy tự tính số pallet ít nhất"' : ''}></td>`).join('')}<td class="c">${project.items.filter(it => !it.noPallet && (it.palGroup || 'A') === g).length}</td></tr>`).join('')
     + '</table>';
 }
 $('#palGroups').addEventListener('input', e => {
   const g = e.target.dataset.pg, k = e.target.dataset.pk; if (!g) return;
   const P = project.opt.pallet, G = (P.groups ||= {}), o = (G[g] ||= {});
-  if (+e.target.value > 0) o[k] = +e.target.value; else delete o[k];
+  if (k === 'stack') { if (e.target.value) o.stack = e.target.value; else delete o.stack; }
+  else if (+e.target.value > 0) o[k] = +e.target.value; else delete o[k];
   if (!Object.keys(o).length) delete G[g];
   save(); if (P.on) markStale('pallet');
 });

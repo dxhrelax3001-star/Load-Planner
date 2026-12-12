@@ -60,6 +60,7 @@ function supportOf(b, boxes, minSupport, unit) {
     const dy = Math.min(b.y + b.w, o.y + o.w) - Math.max(b.y, o.y);
     if (dx <= EPS || dy <= EPS) continue;
     if (!o.unit.stackable) return null; // không được đè lên kiện cấm xếp chồng
+    if (o.unit.acceptOnly != null && unit.stackGroup !== o.unit.acceptOnly) return null; // pallet "chỉ cho chồng cùng nhóm"
     const a = dx * dy;
     area += a;
     sup.push({ box: o, area: a });

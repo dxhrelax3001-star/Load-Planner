@@ -419,3 +419,4 @@ body.pal-edit .pal-edit-btn { background: #8a5a1f; color: #fff; border-color: #8
 .pal-edit-bar button { white-space: nowrap; }
 #items td.palcol input.ppl { width: 56px; }
 .pal-groups .pg-t input.pg-cnt { width: 64px; }
+.pal-groups .pg-t select { padding: 2px; font-size: 12px; }

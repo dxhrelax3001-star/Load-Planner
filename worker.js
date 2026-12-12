@@ -129,6 +129,10 @@ function fillPallets(items, opt, pals) {
 
 function loadPallets(items, fleet, opt, pallets, palGrp, palSpec, loose) {
   const P = opt.pallet;
+  // Cho chồng theo nhóm: 'all' = mọi pallet / kiện rời được đặt lên · 'same' = chỉ pallet cùng nhóm · 'no' = không · trống = theo ô chung
+  const stk = g => { const v = (P.groups || {})[g]?.stack; return v === 'all' || v === 'same' || v === 'no' ? v : (P.stack ? 'all' : 'no'); };
+  const grps = [...new Set(palGrp)];
+  const canTop = g => grps.some(h => stk(h) === 'all' || (stk(h) === 'same' && h === g));
   // Mỗi cỡ pallet khác nhau = 1 dòng "Pallet …" thêm vào cuối danh sách kiện
   const sizeKey = S => `${+S.l}×${+S.w}×${+S.h}×${+S.weight}`;
   const palTypes = [], palT = palSpec.map(S => {
@@ -143,7 +147,8 @@ function loadPallets(items, fleet, opt, pallets, palGrp, palSpec, loose) {
       const S = palSpec[i], top = bx.reduce((m, b) => Math.max(m, b.z + b.h), 0);
       return { name: 'Pallet ' + (i + 1) + ' (' + palGrp[i] + ')', l: +S.l, w: +S.w, h: +S.h + top, qty: 1, rotate: 'upright',
         weight: +S.weight + bx.reduce((s, b) => s + b.unit.weight, 0),
-        stackable: !!P.stack && bx.every(b => b.unit.stackable), maxLoad: 0, floorOnly: !P.stack,
+        stackable: stk(palGrp[i]) !== 'no' && bx.every(b => b.unit.stackable), maxLoad: 0, floorOnly: !canTop(palGrp[i]),
+        stackGroup: palGrp[i], acceptOnly: stk(palGrp[i]) === 'same' ? palGrp[i] : null,
         priority: Math.min(...bx.map(b => b.unit.priority || 1)), _pal: i };
     }),
     ...items.map((it, t) => ({ ...it, qty: looseN[t], _t: t })),
