@@ -118,6 +118,7 @@
         <div id="palGroups" class="pal-groups"></div>
         <label class="chk"><input type="checkbox" id="pEven"> Chia đều hàng cho các pallet cùng nhóm (vd 34 kiện / 2 pallet → 17 + 17), không dồn đầy pallet đầu</label>
         <label class="chk"><input type="checkbox" id="pStack"> Cho chồng pallet lên nhau (khi mọi kiện trên pallet đều cho xếp chồng)</label>
+        <button id="btnPalEdit2" class="small" type="button" title="Tự xếp kiện lên từng pallet bằng tay">🧱 Xếp tay pallet…</button>
         <div class="legend-help">Chọn nhóm pallet cho từng loại kiện ở cột <b>Pallet</b> trong bảng kiện: cùng nhóm (A, B…) gom chung pallet, khác nhóm không lẫn, <b>Rời</b> = xếp thẳng vào cont. Kiện không vừa pallet (quá khổ / quá nặng) cũng được xếp rời vào cont. Bấm <b>Xếp tự động</b> sau khi đổi.</div>
       </details>
     </div>
@@ -170,6 +171,7 @@
     <div class="viewer-top">
       <div id="tabs" class="tabs"></div>
       <div class="views">
+        <button id="btnPalEdit" class="small pal-edit-btn" title="Xếp tay kiện lên từng pallet (không có cont), xong bấm Áp dụng để máy xếp các pallet vào cont">🧱 Xếp tay pallet</button>
         <button id="btnManual" class="small manual-btn" title="Xếp thủ công: tự đặt / di chuyển / xoay / xoá từng kiện">✋ Xếp tay</button>
         <button data-view="iso" class="small">3D</button>
         <button data-view="top" class="small">Trên</button>
@@ -184,6 +186,12 @@
       <div id="empty" class="empty">
         <div>📦</div>
         <p>Nhập danh sách kiện hàng, chọn container rồi bấm <b>⚡ Xếp tự động</b>.</p>
+      </div>
+      <div id="palEditBar" class="pal-edit-bar" hidden>
+        <span>🧱 <b>Đang xếp tay pallet</b> — mỗi tab là 1 pallet · bấm <b>✋ còn…</b> ở bảng kiện rồi click lên pallet để đặt</span>
+        <button id="peFill" class="small" title="Máy gom phần kiện còn lại lên các pallet đang có (đúng nhóm), thêm pallet mới nếu cần">⚡ Gom phần còn lại</button>
+        <button id="peApply" class="small primary" title="Xếp các pallet này vào cont (kiện chưa lên pallet → xếp rời)">✔ Áp dụng → xếp vào cont</button>
+        <button id="peExit" class="small" title="Thoát, giữ phương án cũ">✕ Thoát</button>
       </div>
       <div id="stale" class="stale" hidden>
         <span id="staleMsg"></span>

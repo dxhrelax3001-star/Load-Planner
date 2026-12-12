@@ -188,7 +188,7 @@ export function computeLoads(boxes) {
 export function canPlace(b, unit, boxes, C, minSupport) {
   if (b.x < -EPS || b.y < -EPS || b.z < -EPS || b.x + b.l > C.l + EPS || b.y + b.w > C.w + EPS || b.z + b.h > C.h + EPS)
     return 'Vượt ra ngoài container';
-  if (collides(b, cornerBlocks(C))) return 'Vướng gù / thanh cửa container';
+  if (!C.noCorners && collides(b, cornerBlocks(C))) return 'Vướng gù / thanh cửa container';
   if (collides(b, boxes)) return 'Chồng lấn kiện khác';
   if (b.z > EPS && unit.floorOnly) return 'Kiện này chỉ được đặt trên sàn';
   if (!supportOf(b, boxes, minSupport, unit)) return 'Không đủ đỡ bên dưới, hoặc kiện dưới không cho xếp chồng / quá tải';

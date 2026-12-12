@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { orientations, canPlace, computeLoads, cornerBlocks } from './packer.js';
-import { exportPdf, exportPalletPdf, loadScript } from './pdf.js';
+import { exportPdf, exportPalletPdf, palletsOf, loadScript } from './pdf.js';
 const needXLSX = () => loadScript('vendor/xlsx.full.min.js'); // SheetJS 0.18.5 — chỉ tải khi Nhập / Xuất Excel
 
 /* ================== Dữ liệu ================== */
@@ -738,7 +738,7 @@ function showResult() {
   const R = result;
   $('#btnPalPdf').hidden = !R.palInfo?.length;
   $('#tabs').innerHTML = R.containers.map((c, i) => `<span class="tab ${i === current ? 'active' : ''}" data-c="${i}" title="Xem container #${i + 1} — ${esc(specOf(c).name)} ${specOf(c).l}×${specOf(c).w}×${specOf(c).h}">#${i + 1} <b class="tab-t">${esc(shortName(specOf(c)))}</b> · ${c.boxes.length} kiện<i class="tab-x" data-del="${i}" title="Xoá container #${i + 1}">✕</i></span>`).join('')
-    + `<span class="tab tab-add" data-add="1" title="Thêm 1 container trống">＋ Cont</span>`
+    + (R.palEdit ? `<span class="tab tab-add" data-add="1" title="Thêm 1 pallet trống">＋ Pallet</span>` : `<span class="tab tab-add" data-add="1" title="Thêm 1 container trống">＋ Cont</span>`)
     + (R.containers.some(c => !c.boxes.length) && R.containers.length > 1 ? `<span class="tab tab-clear" data-empty="1" title="Xoá các container không có kiện nào">🧹 Xoá cont trống</span>` : '')
     + (R.containers[current]?.boxes.length ? `<span class="tab tab-clear" data-clean="1" title="Bỏ hết kiện trong container đang xem (#${current + 1}), giữ lại cont trống — hoàn tác được bằng Ctrl+Z">🧹 Dọn</span>` : '')
     + `<span class="tab tab-clear" data-clearall="1" title="Xoá tất cả container và kiện đã xếp (hoàn tác được bằng Ctrl+Z)">🗑 Xoá tất cả</span>`;
@@ -771,6 +771,7 @@ function showResult() {
 /* ================== Gợi ý & cảnh báo sau khi xếp ================== */
 /** Phân tích phương án: trọng tâm, kiện nặng đè kiện nhẹ, chỗ trống còn lại, cont cuối ít hàng, kiện chưa xếp… */
 function analyzePlan(R = result) {
+  if (R.palEdit) return palEditTips(R);
   const tips = [], items = R.items, W = t => +items[t]?.weight || 0;
   const add = (lvl, html, c = null) => tips.push({ lvl, html, c });
   const name = t => `"${esc(items[t]?.name)}"`;
@@ -1118,13 +1119,20 @@ function buildScene() {
   const R = result; const c = R.containers[current]; if (!c) return;
   const C = R.container, L = C.l / 1000, W = C.w / 1000, H = C.h / 1000;
   group = new THREE.Group(); scene.add(group);
-  // Sàn
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(L, W), new THREE.MeshLambertMaterial({ color: 0xb9a58a }));
-  floor.rotation.x = -Math.PI / 2; floor.position.set(L / 2, 0, W / 2); floor.name = 'floor'; group.add(floor);
+  // Sàn (xếp tay pallet: sàn = mặt pallet gỗ, vẽ tấm pallet bên dưới)
+  const pe = C.pal, PB = pe ? (+pe.h || 0) / 1000 : 0;
+  if (pe) {
+    const pm = new THREE.Mesh(unitBox, new THREE.MeshLambertMaterial({ color: 0xb98a55 }));
+    pm.scale.set(L, Math.max(0.001, PB), W); pm.position.set(L / 2, -PB / 2, W / 2);
+    palletBoards(pm, { l: C.l, w: C.w }); pm.name = 'palletBase'; group.add(pm);
+  } else {
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(L, W), new THREE.MeshLambertMaterial({ color: 0xb9a58a }));
+    floor.rotation.x = -Math.PI / 2; floor.position.set(L / 2, 0, W / 2); floor.name = 'floor'; group.add(floor);
+  }
   // Nền phẳng (không kẻ caro) bao quanh container
   const gs = Math.ceil(Math.max(L, W)) * 2;
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(gs, gs), new THREE.MeshBasicMaterial({ color: 0xd3d9e2 }));
-  ground.rotation.x = -Math.PI / 2; ground.position.set(L / 2, -0.004, W / 2); ground.type = 'GridHelper'; group.add(ground);
+  ground.rotation.x = -Math.PI / 2; ground.position.set(L / 2, -0.004 - PB, W / 2); ground.type = 'GridHelper'; group.add(ground);
   // Vỏ container
   const shell = new THREE.Group(); shell.name = 'walls';
   const wallMat = new THREE.MeshLambertMaterial({ color: 0x9fb3cc, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false });
@@ -1133,12 +1141,13 @@ function buildScene() {
   shell.add(back, s1);
   const frame = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(L, H, W)), new THREE.LineBasicMaterial({ color: 0x14243a }));
   frame.position.set(L / 2, H / 2, W / 2); shell.add(frame);
-  const door = textSprite('CỬA ▶', 0.3, '#14243a'); door.position.set(L + 0.5, H / 2, W / 2); door.name = 'door'; shell.add(door);
+  if (!pe) { const door = textSprite('CỬA ▶', 0.3, '#14243a'); door.position.set(L + 0.5, H / 2, W / 2); door.name = 'door'; shell.add(door); }
+  else { const cap = textSprite(`≤ ${fmt(C.h + +pe.h)} mm`, 0.12, '#8a5a1f'); cap.position.set(L / 2, H + 0.08, 0); shell.add(cap); }
   shell.visible = $('#vWalls').checked;
   group.add(shell);
   // Gù container (2 góc trên phía trong) + thanh ngang trên khung cửa
   const cornerMat = new THREE.MeshLambertMaterial({ color: 0x5b6676 });
-  for (const g of cornerBlocks(C)) {
+  for (const g of C.noCorners ? [] : cornerBlocks(C)) {
     const m = new THREE.Mesh(unitBox, cornerMat);
     m.scale.set(g.l / 1000, g.h / 1000, g.w / 1000);
     m.position.set((g.x + g.l / 2) / 1000, (g.z + g.h / 2) / 1000, (g.y + g.w / 2) / 1000);
@@ -1194,7 +1203,7 @@ function renderStats(st) {
   const C = result.container;
   $('#stats').hidden = false;
   $('#stats').innerHTML = `
-    <div class="row"><b>Container #${current + 1}</b><span>${fmt(C.l)}×${fmt(C.w)}×${fmt(C.h)}</span></div>
+    <div class="row"><b>${C.pal ? 'Pallet' : 'Container'} #${current + 1}</b><span>${C.pal ? `${fmt(C.l)}×${fmt(C.w)} · cao ≤ ${fmt(C.pal.maxH)}` : `${fmt(C.l)}×${fmt(C.w)}×${fmt(C.h)}`}</span></div>
     <div class="row"><span>Số kiện</span><b>${fmt(st.n)}</b></div>
 `;
 }
@@ -1256,6 +1265,7 @@ renderer.domElement.addEventListener('pointerleave', () => $('#tip').hidden = tr
 /* ================== Xuất Excel ================== */
 $('#btnExport').onclick = async () => {
   if (!result) return toast('Hãy bấm ⚡ Xếp tự động trước.');
+  if (palEdit) return toast('Đang xếp tay pallet — bấm ✔ Áp dụng (hoặc ✕ Thoát) trước khi xuất.');
   try { await needXLSX(); } catch (err) { return toast(err.message, 5000); }
   const R = result, wb = XLSX.utils.book_new();
   const sum = [['KẾ HOẠCH XẾP HÀNG', project.name || ''], ['Phương tiện', mixText(R)], [],
@@ -1438,6 +1448,7 @@ function snapshotFit(view, w, h) {
 
 $('#btnPrint').onclick = async () => {
   if (!result) return toast('Hãy bấm ⚡ Xếp tự động trước.');
+  if (palEdit) return toast('Đang xếp tay pallet — bấm ✔ Áp dụng (hoặc ✕ Thoát) trước khi xuất.');
   cancelPick(); manual.sel = -1;
   const R = result, keep = current, walls = $('#vWalls').checked, labs = $('#vLabels').checked;
   $('#vWalls').checked = true; $('#vLabels').checked = false;
@@ -1471,6 +1482,7 @@ $('#btnPrint').onclick = async () => {
 
 /* ================== Xuất PDF ================== */
 $('#btnPdf').onclick = () => {
+  if (palEdit) return toast('Đang xếp tay pallet — bấm ✔ Áp dụng (hoặc ✕ Thoát) trước khi xuất.');
   if (!result) return toast('Hãy bấm ⚡ Xếp tự động (hoặc xếp tay) trước.');
   $('#pAllN').textContent = `(${result.containers.length} container)`;
   $('#pCurN').textContent = `(#${current + 1})`;
@@ -1514,6 +1526,7 @@ $('#pGo').onclick = async e => {
 
 /* ---- Xuất PDF riêng các pallet (không kèm container) ---- */
 $('#btnPalPdf').onclick = async () => {
+  if (palEdit) return toast('Đang xếp tay pallet — bấm ✔ Áp dụng (hoặc ✕ Thoát) trước khi xuất.');
   if (!result?.palInfo?.length) return toast('Phương án hiện tại không có pallet — bật 🧱 Xếp lên pallet rồi bấm ⚡ Xếp tự động.');
   const busy = $('#busy'); busy.hidden = false;
   const setMsg = m => { busy.lastChild.textContent = m; };
@@ -1521,6 +1534,137 @@ $('#btnPalPdf').onclick = async () => {
   catch (e) { console.error(e); toast('Lỗi xuất PDF pallet: ' + e.message, 6000); }
   finally { busy.hidden = true; setMsg('Đang tính toán…'); }
 };
+
+/* ================== XẾP TAY PALLET ==================
+   Mỗi pallet được coi như 1 "container" nhỏ: mặt pallet × (cao tối đa − dày pallet), không có gù cont.
+   Nhờ vậy dùng lại toàn bộ công cụ xếp tay (cầm kiện, hút cạnh, xoay, copy/dán, hoàn tác, gợi ý chỗ).
+   Áp dụng = xếp các pallet này (+ kiện chưa lên pallet → xếp rời) vào cont. */
+let palEdit = null; // { saved: phương án trước khi vào, ... }
+const palOpt = () => project.opt.pallet || {};
+/** Cỡ pallet của nhóm g (giống worker): thông số chung, ô riêng của nhóm (> 0) ghi đè */
+function palSpecOf(g) {
+  const P = palOpt(), o = (P.groups || {})[g] || {}, r = { l: +P.l, w: +P.w, h: +P.h, weight: +P.weight, maxH: +P.maxH, kg: +P.kg };
+  for (const k of Object.keys(r)) if (+o[k] > 0) r[k] = +o[k];
+  return r;
+}
+/** spec "container" cho 1 pallet nhóm g */
+function palSpec(g) {
+  const S = palSpecOf(g);
+  return { id: 'pal:' + g, name: `Pallet ${g} ${S.l}×${S.w}`, l: S.l, w: S.w, h: Math.max(50, S.maxH - S.h), kg: S.kg || 0, maxWeight: S.kg > 0 ? S.kg : Infinity,
+    noCorners: true, grp: g, pal: S };
+}
+const palGroupsUsed = () => { const s = [...new Set(project.items.filter(it => !it.noPallet).map(it => it.palGroup || 'A'))].sort(); return s.length ? s : ['A']; };
+
+function enterPalEdit() {
+  if (!palOpt().on) { toast('Hãy bật 🧱 Xếp lên pallet trước (tích "Gom kiện lên pallet…").', 4000); $('#palBox').open = true; return; }
+  if (palEdit) return;
+  const items = normItems();
+  if (!items.some(it => it.qty > 0)) return toast('Hãy nhập danh sách kiện trước.');
+  cancelPick(false);
+  // Lấy các pallet của phương án đang có (nếu cùng danh sách kiện), không thì bắt đầu với 1 pallet trống
+  let conts = [];
+  const R = result, nExtra = R ? R.items.filter(it => it.pallet).length : 0;
+  if (R?.palInfo?.length && R.items.length - nExtra === items.length) {
+    conts = palletsOf(R).map(p => ({ spec: palSpec(p.grp || 'A'), boxes: p.boxes.map(b => ({ x: b.x, y: b.y, z: b.z, l: b.l, w: b.w, h: b.h, t: b.t })) }))
+      .filter(c => c.boxes.every(b => b.x + b.l <= c.spec.l + 1 && b.y + b.w <= c.spec.w + 1));
+  }
+  if (!conts.length) conts = [{ spec: palSpec(palGroupsUsed()[0]), boxes: [] }];
+  palEdit = { saved: { result, current, undo: manual.undo, redo: manual.redo, dirty: manualDirty, manualOn: manual.on } };
+  if (manual.on) { manual.on = false; document.body.classList.remove('manual-on'); }
+  manual.undo = []; manual.redo = [];
+  result = wrapResult({ strategy: 'Xếp tay pallet', containers: conts, unplaced: {}, totalUnits: 0, items, base: { ...conts[0].spec }, ms: 0, palEdit: true });
+  current = 0;
+  document.body.classList.add('pal-edit'); $('#palEditBar').hidden = false;
+  toggleManual(true);
+  setView('iso');
+  toast('🧱 Xếp tay pallet: bấm ✋ ở bảng kiện rồi click lên pallet để đặt · ＋ Pallet để thêm pallet · ✔ Áp dụng để xếp pallet vào cont.', 6000);
+}
+/** Thoát không áp dụng: trả lại phương án trước đó */
+function exitPalEdit() {
+  if (!palEdit) return;
+  const s = palEdit.saved; palEdit = null;
+  document.body.classList.remove('pal-edit'); $('#palEditBar').hidden = true;
+  cancelPick(false);
+  manual.on = false; document.body.classList.remove('manual-on');
+  result = s.result; current = s.current; manual.undo = s.undo; manual.redo = s.redo; manualDirty = s.dirty;
+  toggleManual(false);
+  if (result) { buildScene.keepView = false; showResult(); } else clearResult();
+  if (s.manualOn && result) toggleManual(true);
+}
+/** Gửi 1 việc cho worker, trả về kết quả */
+function callWorker(msg) {
+  return new Promise(res => {
+    const w = new Worker('worker.js', { type: 'module' });
+    w.onmessage = e => { w.terminate(); res(e.data); };
+    w.onerror = e => { w.terminate(); res({ ok: false, error: e.message || 'Lỗi worker' }); };
+    w.postMessage(msg);
+  });
+}
+const palPayload = () => result.containers.map(c => ({ grp: c.spec.grp || 'A', spec: { ...c.spec.pal }, boxes: c.boxes.map(b => ({ x: b.x, y: b.y, z: b.z, l: b.l, w: b.w, h: b.h, t: b.t })) }));
+const workerOpt = () => ({ minSupport: (project.opt.support || 75) / 100, strategy: project.opt.strategy, maxContainers: project.opt.maxC || 50, pallet: palOpt() });
+/** ⚡ trong xếp tay pallet: máy gom phần kiện còn lại lên các pallet đang có (đúng nhóm), thêm pallet mới khi cần */
+async function palFill() {
+  if (!remainingByType().some((n, t) => n > 0 && !result.items[t].noPallet)) return toast('Không còn kiện nào cần lên pallet (kiện cột Pallet = Rời sẽ xếp rời khi Áp dụng).', 4000);
+  $('#busy').hidden = false;
+  const r = await callWorker({ mode: 'palFill', items: result.items, opt: workerOpt(), pallets: palPayload() });
+  $('#busy').hidden = true;
+  if (!r.ok) return toast('Lỗi: ' + String(r.error).split('\n')[0], 5000);
+  pushUndo();
+  result.containers = r.pallets.map(p => ({ spec: palSpec(p.grp), boxes: p.boxes.map(b => ({ ...b, step: 0, loadOn: 0 })) }));
+  current = Math.min(current, result.containers.length - 1); manual.sel = -1; afterEdit();
+  toast(`⚡ Đã gom phần còn lại — hiện có ${result.containers.length} pallet.`);
+}
+/** ✔ Áp dụng: xếp các pallet đã xếp tay (+ kiện còn lại xếp rời) vào cont */
+async function applyPalEdit() {
+  if (!palEdit) return;
+  const nBad = result.containers.reduce((s, c) => s + c.boxes.filter(b => b.bad).length, 0);
+  if (nBad && !confirm(`Có ${nBad} kiện đặt tạm sai (tô đỏ) trên pallet. Vẫn áp dụng?`)) return;
+  const pals = palPayload().filter(p => p.boxes.length);
+  if (!pals.length) return toast('Chưa có pallet nào có hàng.');
+  const rem = remainingByType().reduce((s, n) => s + Math.max(0, n), 0);
+  if (rem && !confirm(`Còn ${rem} kiện chưa lên pallet — các kiện này sẽ được xếp rời vào cont. Tiếp tục?\n(Muốn máy gom tiếp lên pallet: bấm Huỷ rồi bấm ⚡ Gom phần còn lại.)`)) return;
+  const fleet = fleetRows(), items = result.items, t0 = performance.now();
+  $('#busy').hidden = false;
+  const r = await callWorker({ mode: 'palApply', items, fleet, opt: workerOpt(), pallets: pals });
+  $('#busy').hidden = true;
+  if (!r.ok) return toast('Lỗi: ' + String(r.error).split('\n')[0], 5000);
+  const s = palEdit.saved; palEdit = null;
+  document.body.classList.remove('pal-edit'); $('#palEditBar').hidden = true;
+  cancelPick(false); manual.on = false; document.body.classList.remove('manual-on'); toggleManual(false);
+  manual.undo = []; manual.redo = []; manualDirty = true;
+  result = wrapResult({ ...r, strategy: 'Xếp tay pallet', items: r.extraItems?.length ? items.concat(r.extraItems) : items, base: fleet[0].spec, ms: performance.now() - t0 });
+  current = 0; buildScene.keepView = false; showResult(); savePlan(); hideStale();
+  toast(`✔ Đã xếp ${r.palInfo?.length || 0} pallet${r.looseCount ? ` + ${r.looseCount} kiện rời` : ''} vào ${result.containers.length} cont.`, 5000);
+  void s;
+}
+function showAddPalMenu(anchor) {
+  const gs = [...new Set([...palGroupsUsed(), specOf(curC())?.grp].filter(Boolean))].sort();
+  const m = document.createElement('div'); m.className = 'add-menu';
+  m.innerHTML = '<div class="am-h">Thêm pallet trống nhóm:</div>' + gs.map(g => { const S = palSpecOf(g); return `<button data-g="${g}">Nhóm ${g} <small>${S.l}×${S.w}, cao ≤ ${S.maxH}</small></button>`; }).join('');
+  document.body.appendChild(m);
+  const r = anchor.getBoundingClientRect();
+  m.style.left = Math.min(innerWidth - m.offsetWidth - 8, r.left) + 'px'; m.style.top = r.bottom + 4 + 'px';
+  m.onclick = e => { const b = e.target.closest('button'); if (!b) return; m.remove(); addContainer(palSpec(b.dataset.g)); };
+  setTimeout(() => document.addEventListener('pointerdown', function off(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('pointerdown', off); } }), 0);
+}
+/** Gợi ý khi xếp tay pallet: chiều cao / cân nặng từng pallet, kiện chưa lên pallet */
+function palEditTips(R) {
+  const tips = [], add = (lvl, html, c = null) => tips.push({ lvl, html, c });
+  R.containers.forEach((c, i) => {
+    const S = c.spec.pal || {}, top = c.boxes.reduce((m, b) => Math.max(m, b.z + b.h), 0), kg = c.boxes.reduce((s, b) => s + (+R.items[b.t]?.weight || 0), 0);
+    const other = c.boxes.filter(b => (R.items[b.t]?.palGroup || 'A') !== c.spec.grp || R.items[b.t]?.noPallet);
+    add('info', `Pallet #${i + 1} (nhóm ${esc(c.spec.grp)}): ${c.boxes.length} kiện · cao ${fmt(top ? top + (+S.h || 0) : 0)} / ${fmt(S.maxH)} mm · nặng ${fmt(kg + (+S.weight || 0), 1)} kg`, i);
+    if (other.length) add('tip', `Pallet #${i + 1} có ${other.length} kiện thuộc nhóm khác / cột Pallet = Rời (vẫn giữ theo xếp tay).`, i);
+  });
+  const rem = remainingByType(), left = rem.map((n, t) => ({ n, t })).filter(o => o.n > 0);
+  if (left.length) add('tip', `Còn chưa lên pallet: ${left.map(o => `${o.n} × ${esc(R.items[o.t].name)}`).join(', ')} — bấm <b>⚡ Gom phần còn lại</b>, hoặc để xếp rời khi Áp dụng.`);
+  return tips;
+}
+$('#btnPalEdit').onclick = () => enterPalEdit();
+$('#btnPalEdit2').onclick = () => enterPalEdit();
+$('#peFill').onclick = () => palFill();
+$('#peApply').onclick = () => applyPalEdit();
+$('#peExit').onclick = () => { if (manual.undo.length && !confirm('Thoát xếp tay pallet, bỏ các thay đổi chưa áp dụng?')) return; exitPalEdit(); };
 
 /* ================== XẾP TAY (thủ công) ================== */
 const SNAP = 80; // mm — hít vào vách / cạnh kiện khác
@@ -1566,12 +1710,14 @@ function refresh() {
 function afterEdit() { manualDirty = true; refresh(); savePlan(); if (!manual.pick && manual.sugCtx) clearSugs(); }
 /** Lưu phương án xếp hiện tại vào dự án (trình duyệt + file .json khi bấm Lưu) */
 function savePlan() {
+  if (result?.palEdit) return; // đang xếp tay pallet: chỉ lưu khi bấm Áp dụng
   project.plan = result ? { strategy: result.strategy, containers: result.containers.map(c => ({ spec: { ...specOf(c), maxWeight: null }, boxes: c.boxes.map(({ x, y, z, l, w, h, t, step, pal }) => ({ x, y, z, l, w, h, t, step, ...(pal ? { pal } : {}) })) })),
     items: result.items, palInfo: result.palInfo || null, looseCount: result.looseCount ?? null, base: { ...result.base, maxWeight: null }, manualDirty } : null;
   save();
 }
 
 function toggleManual(on = !manual.on) {
+  if (!on && palEdit) return exitPalEdit();
   let fresh = false;
   if (on && !result) {
     const items = normItems();
@@ -1822,6 +1968,7 @@ function addContainer(spec) {
 /** Menu chọn loại cont khi bấm "＋ Cont" */
 function showAddMenu(anchor) {
   document.querySelector('.add-menu')?.remove();
+  if (palEdit) return showAddPalMenu(anchor);
   const specs = []; const seen = new Set();
   for (const r of fleetRows()) { const k = `${r.spec.l}x${r.spec.w}x${r.spec.h}`; if (!seen.has(k)) { seen.add(k); specs.push(r.spec); } }
   for (const [k, p] of PRESETS.entries()) if (p.l && !seen.has(`${p.l}x${p.w}x${p.h}`)) specs.push(specOfRow({ preset: p.id, l: p.l, w: p.w, h: p.h, kg: p.kg }, 'p' + k));
@@ -1848,7 +1995,7 @@ function deleteAllContainers() {
   const n = result.containers.length, k = result.containers.reduce((s, c) => s + c.boxes.length, 0);
   if (!confirm(`Xoá tất cả ${n} container cùng ${k} kiện đã xếp?\nCác kiện trở về danh sách "chưa xếp". Có thể hoàn tác bằng Ctrl+Z.`)) return;
   pushUndo();
-  result.containers = [{ boxes: [], spec: { ...contInfo() } }];
+  result.containers = [{ boxes: [], spec: palEdit ? palSpec(palGroupsUsed()[0]) : { ...contInfo() } }];
   current = 0; manual.sel = -1; cancelPick(false); afterEdit();
   toast(`Đã xoá ${n} container. Bấm ⚡ Tính toán hoặc Xếp tay để xếp lại.`, 4000);
 }
@@ -1875,6 +2022,7 @@ $('#mSeq').onclick = () => {
 };
 /** Giữ nguyên các kiện đã đặt, máy tự xếp phần còn lại */
 function autoRest() {
+  if (palEdit) return palFill();
   if (inTable()) { // lấy số lượng / thuộc tính mới nhất từ bảng kiện
     const items = normItems(), maxT = Math.max(-1, ...result.containers.flatMap(c => c.boxes.map(b => b.t)));
     if (items.length > maxT) result.items = items;
@@ -2195,6 +2343,7 @@ function placeGhost(e) {
   pushUndo();
   const c = curC();
   const nb = { ...p.pos, t: p.t, step: 0, loadOn: 0 };
+  const pu = palUnder(nb, c.boxes.filter((_, i) => !(p.from && i === p.from.idx))); if (pu) nb.pal = pu;
   if (p.from) { c.boxes[p.from.idx] = nb; manual.sel = p.from.idx; cancelPick(false); afterEdit(); if (p.reason) warnForced(p.reason); return; }
   c.boxes.push(nb);
   if (p.reason) {
@@ -2248,6 +2397,12 @@ function selectAt(e) {
     const set = new Set(selList());
     if (hit) { const b = hit.object.userData; set.has(b) ? set.delete(b) : set.add(b); }
     manual.setMulti(set);
+  } else if (hit && hit.object.userData.pal) {
+    // Kiện thuộc 1 pallet: click lần 1 = chọn cả pallet (tấm pallet + hàng), click lại kiện trong pallet đang chọn = chọn riêng kiện đó
+    const b = hit.object.userData, grp = new Set(curC().boxes.filter(o => o.pal === b.pal));
+    const same = manual.multi.size === grp.size && [...grp].every(o => manual.multi.has(o));
+    if (same && !result.items[b.t]?.pallet) manual.sel = boxMeshes.indexOf(hit.object);
+    else { manual.setMulti(grp); toast(`Đã chọn cả pallet #${b.pal} (${grp.size - 1} kiện) — M / ✥ di chuyển, R xoay, Delete xoá · click lại 1 kiện để chọn riêng kiện đó.`, 4000); }
   } else manual.sel = hit ? boxMeshes.indexOf(hit.object) : -1;
   if (manual.sugCtx) clearSugs();
   setStep(+$('#step').value); renderManual();
@@ -2324,6 +2479,12 @@ function rotateAction() {
 /* ---- Chọn nhiều · Copy / Cắt / Dán nhóm kiện ---- */
 const selList = () => { const c = curC(); return c ? c.boxes.filter(b => manual.multi.has(b)) : []; };
 const isOnTop = (o, b) => o !== b && Math.abs(o.z - (b.z + b.h)) < 1 && overlapXY(o, b);
+/** Số pallet của kiện b nếu b đặt trên pallet (trên tấm pallet hoặc trên hàng của pallet đó); tấm pallet thì không tính */
+function palUnder(b, boxes) {
+  if (result.items[b.t]?.pallet || b.z < 1) return null;
+  const o = boxes.find(o => o !== b && o.pal && Math.abs(o.z + o.h - b.z) < 1 && overlapXY(o, b));
+  return o ? o.pal : null;
+}
 const groupExt = rel => ({ L: Math.max(...rel.map(r => r.rx + r.l)), W: Math.max(...rel.map(r => r.ry + r.w)), H: Math.max(...rel.map(r => r.rz + r.h)) });
 let gGhost = null;
 const gMatOk = new THREE.MeshLambertMaterial({ color: 0x3ddc84, transparent: true, opacity: 0.5, depthWrite: false });
@@ -2334,7 +2495,7 @@ function copySel(cut) {
   const sel = selList(), c = curC();
   if (!sel.length) return toast('Hãy chọn kiện trước: click, Ctrl+click từng kiện hoặc giữ Shift rồi kéo chuột quét vùng.');
   const mx = Math.min(...sel.map(b => b.x)), my = Math.min(...sel.map(b => b.y)), mz = Math.min(...sel.map(b => b.z));
-  manual.clip = { boxes: sel.map(b => ({ rx: b.x - mx, ry: b.y - my, rz: b.z - mz, l: b.l, w: b.w, h: b.h, t: b.t })) };
+  manual.clip = { boxes: sel.map(b => ({ rx: b.x - mx, ry: b.y - my, rz: b.z - mz, l: b.l, w: b.w, h: b.h, t: b.t, ...(cut && b.pal ? { pal: b.pal } : {}) })) };
   if (!cut) { renderManual(); return toast(`⧉ Đã copy ${sel.length} kiện — bấm Ctrl+V rồi click vào chỗ muốn đặt.`); }
   if (sel.some(b => c.boxes.some(o => !manual.multi.has(o) && isOnTop(o, b)))) { manual.clip = null; return toast('Không nhấc được: có kiện ngoài vùng chọn đang đè lên.'); }
   pushUndo();
@@ -2396,7 +2557,7 @@ function evalGroup(X, Y) {
     const fp = { x: X + r.rx, y: Y + r.ry, l: r.l, w: r.w };
     for (const o of others) if (overlapXY(fp, o)) Z = Math.max(Z, o.z + o.h);
   }
-  const cands = [...g.rel].sort((a, b) => a.rz - b.rz).map(r => ({ x: X + r.rx, y: Y + r.ry, z: Z + r.rz, l: r.l, w: r.w, h: r.h, t: r.t }));
+  const cands = [...g.rel].sort((a, b) => a.rz - b.rz).map(r => ({ x: X + r.rx, y: Y + r.ry, z: Z + r.rz, l: r.l, w: r.w, h: r.h, t: r.t, ...(r.pal ? { pal: r.pal } : {}) }));
   let reason = null;
   const need = {}; cands.forEach(b => { need[b.t] = (need[b.t] || 0) + 1; });
   const rem = remainingByType();
@@ -2456,6 +2617,7 @@ function placeGroup(e) {
   pushUndo();
   const c = curC();
   const added = g.pos.cands.map(b => ({ ...b, step: 0, loadOn: 0 }));
+  for (const b of added) if (!b.pal) { const pu = palUnder(b, c.boxes.concat(added)); if (pu) b.pal = pu; }
   c.boxes.push(...added);
   g.cache = null;
   afterEdit();
@@ -2552,7 +2714,7 @@ document.addEventListener('keydown', e => {
   if (mod && k === 'z') { e.preventDefault(); undo(); }
   else if (mod && k === 'y') { e.preventDefault(); redo(); }
   else if (mod) return;
-  else if (k === 'r') { if (selList().length >= 2) toast('Để xoay cả nhóm: Ctrl+X (nhấc nhóm) rồi bấm R.'); else rotateAction(); }
+  else if (k === 'r') { if (selList().length >= 2) { copySel(true); if (manual.gpick) rotateGroup(); } else rotateAction(); }
   else if (k === 'm') moveSel();
   else if (k === 'delete' || k === 'backspace') { e.preventDefault(); deleteSel(); }
   else if (k === 'escape') { if (manual.pick) cancelPick(); else { manual.sel = -1; setStep(+$('#step').value); renderManual(); } }

@@ -3,8 +3,10 @@ import { plan, palletize } from './packer.js';
 const PAL_COLOR = '#b08350';
 
 self.onmessage = e => {
-  const { items, container, fleet, opt, fixed } = e.data;
+  const { items, container, fleet, opt, fixed, mode, pallets } = e.data;
   try {
+    if (mode === 'palApply') return self.postMessage(planFromPallets(items, fleet || container, opt, pallets));
+    if (mode === 'palFill') return self.postMessage(fillPallets(items, opt, pallets));
     self.postMessage(solve(items, container, fleet, opt, fixed || []));
   } catch (err) {
     self.postMessage({ ok: false, error: String(err && err.stack || err) });
@@ -66,23 +68,67 @@ function solve(items, container, fleet, opt, fixed) {
     setInfo: [...groups.keys()].map(k => ({ set: k, got: tgt.get(k), want: want.get(k) })) };
 }
 
+/** Cỡ pallet của nhóm g: thông số chung, ô nào của nhóm có nhập (> 0) thì dùng giá trị riêng */
+const specG = (P, g) => { const o = (P.groups || {})[g] || {}, r = { ...P }; for (const k of ['l', 'w', 'h', 'weight', 'maxH', 'kg']) if (+o[k] > 0) r[k] = +o[k]; return r; };
+const grpOf = it => String(it.palGroup || 'A');
+
 /** Giai đoạn 1: gom kiện lên pallet · Giai đoạn 2: xếp pallet (coi như 1 khối) + kiện rời vào cont,
  *  rồi bung từng pallet thành tấm pallet + các kiện trên nó để hiển thị / xếp tay / xuất báo cáo như bình thường. */
 function planWithPallets(items, fleet, opt) {
   const P = opt.pallet;
-  // Cỡ pallet của nhóm g: thông số chung, ô nào của nhóm có nhập (> 0) thì dùng giá trị riêng
-  const specG = g => { const o = (P.groups || {})[g] || {}, r = { ...P }; for (const k of ['l', 'w', 'h', 'weight', 'maxH', 'kg']) if (+o[k] > 0) r[k] = +o[k]; return r; };
   // Gom theo nhóm pallet (A, B, C…): kiện khác nhóm không bao giờ chung 1 pallet; noPallet = xếp rời
-  const grpOf = it => String(it.palGroup || 'A');
   const keys = [...new Set(items.filter(it => !it.noPallet && it.qty > 0).map(grpOf))].sort();
   const pallets = [], palGrp = [], palSpec = [], loose = [];
   for (const g of keys) {
-    const S = specG(g);
+    const S = specG(P, g);
     const r = palletize(items.map(it => (!it.noPallet && grpOf(it) === g) ? it : { ...it, qty: 0 }), S, opt);
     for (const bx of r.pallets) { pallets.push(bx); palGrp.push(g); palSpec.push(S); }
     loose.push(...r.loose);
   }
   items.forEach((it, t) => { if (it.noPallet) for (let i = 0; i < Math.max(0, Math.floor(it.qty || 0)); i++) loose.push({ ...it, typeIndex: t, seq: i + 1 }); });
+  return loadPallets(items, fleet, opt, pallets, palGrp, palSpec, loose);
+}
+
+/** Pallet xếp tay (giao diện "Xếp tay pallet") → xếp các pallet + kiện còn lại (xếp rời) vào cont.
+ *  pals = [{ grp, spec: { l, w, h, weight, maxH, kg }, boxes: [{ x, y, z, l, w, h, t }] }] */
+function planFromPallets(items, fleet, opt, pals) {
+  const on = items.map(() => 0), pallets = [], palGrp = [], palSpec = [];
+  for (const p of pals) {
+    if (!p.boxes.length) continue;
+    pallets.push(p.boxes.map(b => { on[b.t]++; return { x: b.x, y: b.y, z: b.z, l: b.l, w: b.w, h: b.h, unit: { ...items[b.t], typeIndex: b.t } }; }));
+    palGrp.push(p.grp || 'A'); palSpec.push({ ...opt.pallet, ...p.spec });
+  }
+  const loose = [];
+  items.forEach((it, t) => { for (let i = on[t]; i < Math.max(0, Math.floor(it.qty || 0)); i++) loose.push({ ...it, typeIndex: t, seq: i + 1 }); });
+  return loadPallets(items, fleet, opt, pallets, palGrp, palSpec, loose);
+}
+
+/** Xếp tay pallet: máy gom phần kiện còn lại lên các pallet đang có (lấp chỗ trống, đúng nhóm) rồi thêm pallet mới nếu cần.
+ *  pals như planFromPallets; trả về { ok, pallets: [{ grp, boxes }] } */
+function fillPallets(items, opt, pals) {
+  const P = opt.pallet, on = items.map(() => 0);
+  pals.forEach(p => p.boxes.forEach(b => on[b.t]++));
+  const rem = items.map((it, t) => Math.max(0, Math.floor(it.qty || 0)) - on[t]);
+  const keys = [...new Set([...pals.map(p => p.grp || 'A'), ...items.filter((it, t) => !it.noPallet && rem[t] > 0).map(grpOf)])].sort();
+  const out = pals.map(p => ({ grp: p.grp || 'A', boxes: p.boxes }));
+  for (const g of keys) {
+    const idx = pals.map((p, i) => (p.grp || 'A') === g ? i : -1).filter(i => i >= 0);
+    const fixed = idx.map(i => pals[i]);
+    const cnt = items.map(() => 0); fixed.forEach(p => p.boxes.forEach(b => cnt[b.t]++));
+    const its = items.map((it, t) => ({ ...it, qty: cnt[t] + (!it.noPallet && grpOf(it) === g ? Math.max(0, rem[t]) : 0) }));
+    if (!its.some((it, t) => it.qty > cnt[t])) continue;
+    const S = specG(P, g), spec = { id: 'pal:' + g, l: +S.l, w: +S.w, h: Math.max(1, +S.maxH - +S.h), maxWeight: +S.kg > 0 ? +S.kg : Infinity, kg: +S.kg || 0 };
+    const r = plan(its, [{ spec, qty: null }], { ...opt, corners: false, layer: true, maxContainers: 2000 }, fixed.map(p => ({ spec, boxes: p.boxes })));
+    r.containers.forEach((c, k) => {
+      const boxes = c.boxes.map(b => ({ x: b.x, y: b.y, z: b.z, l: b.l, w: b.w, h: b.h, t: b.unit.typeIndex }));
+      if (k < idx.length) out[idx[k]].boxes = boxes; else if (boxes.length) out.push({ grp: g, boxes });
+    });
+  }
+  return { ok: true, pallets: out };
+}
+
+function loadPallets(items, fleet, opt, pallets, palGrp, palSpec, loose) {
+  const P = opt.pallet;
   // Mỗi cỡ pallet khác nhau = 1 dòng "Pallet …" thêm vào cuối danh sách kiện
   const sizeKey = S => `${+S.l}×${+S.w}×${+S.h}×${+S.weight}`;
   const palTypes = [], palT = palSpec.map(S => {

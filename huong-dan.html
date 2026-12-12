@@ -300,6 +300,16 @@
     <li><b>Rời</b>: loại kiện đó không lên pallet, xếp thẳng vào cont (vd kiện dài, kiện cồng kềnh).</li>
   </ul>
   <p>Bấm tiêu đề cột <b>Pallet</b> để đưa tất cả về nhóm A, bấm lần nữa để chuyển tất cả sang Rời. Pallet được đánh số chung (Pallet 1, 2, 3…) kèm tên nhóm; thông báo 🧱 và file PDF ghi rõ pallet nào thuộc nhóm nào. </p>
+  <h4 id="xep-tay-pallet">✋ Xếp tay kiện lên pallet</h4>
+  <p>Bấm <b>🧱 Xếp tay pallet</b> (trên khung 3D, hoặc trong mục 🧱). Mỗi tab trên khung 3D lúc này là <b>1 pallet</b> (không có cont): tấm pallet gỗ ở dưới, khung trong suốt là chiều cao tối đa cho phép.</p>
+  <ul>
+    <li>Nếu đã có phương án gom pallet, các pallet đó được mở ra để chỉnh; chưa có thì bắt đầu với 1 pallet trống.</li>
+    <li>Đặt kiện như xếp tay trong cont: bấm <b>✋ còn …</b> ở bảng kiện rồi click lên pallet · <kbd>R</kbd> xoay · <kbd>M</kbd> di chuyển · <kbd>Delete</kbd> xoá · <kbd>Ctrl+C / V</kbd> copy, dán · <kbd>Ctrl+Z</kbd> hoàn tác. Máy kiểm tra kiện không thò ra ngoài mặt pallet, đủ đỡ, không vượt cao / tải tối đa.</li>
+    <li><b>＋ Pallet</b> (cạnh các tab): thêm pallet trống, chọn nhóm (A, B…) — cỡ pallet theo nhóm đó.</li>
+    <li><b>⚡ Gom phần còn lại</b>: máy xếp tiếp các kiện còn lại lên các pallet đang có (lấp chỗ trống, đúng nhóm), thiếu thì thêm pallet mới. Kiện cột Pallet = Rời không được gom.</li>
+    <li><b>✔ Áp dụng → xếp vào cont</b>: máy đưa các pallet này vào cont; kiện chưa lên pallet được xếp rời. <b>✕ Thoát</b>: bỏ thay đổi, trở lại phương án cũ.</li>
+  </ul>
+  <p><b>Kéo cả pallet trong cont:</b> khi ✋ Xếp tay trong cont, click vào 1 kiện trên pallet (hoặc tấm pallet) sẽ chọn <b>cả pallet kèm hàng</b> (tô xanh). Bấm <kbd>M</kbd> rồi click chỗ mới để dời cả pallet, <kbd>R</kbd> để nhấc và xoay 90°, <kbd>Delete</kbd> để bỏ cả pallet. Click lại 1 kiện trong pallet đang chọn để chọn riêng kiện đó. Kiện đặt tay lên mặt pallet được tính là hàng của pallet đó (đi theo pallet, có trong PDF pallet).</p>
   <p><b>Chia đều hàng cho các pallet:</b> tích <b>Chia đều hàng cho các pallet cùng nhóm</b> (mặc định bật) — máy vẫn dùng số pallet ít nhất, nhưng chia kiện cho các pallet cùng nhóm gần bằng nhau (vd 34 kiện cần 2 pallet → 17 + 17, thay vì 21 + 13). Bỏ tích để dồn đầy pallet đầu trước.</p>
   <p><b>Xuất PDF riêng pallet:</b> khi phương án có pallet, trên thanh công cụ hiện nút <b>🧱 PDF pallet</b>. File gồm trang tổng hợp (mỗi pallet: nhóm, cỡ, cao, nặng, hàng trên pallet) và mỗi pallet 1 trang: hình 3D pallet kèm kích thước, hình nhìn từ trên (T1, T2… = tầng), bảng loại kiện, bảng kiện theo từng tầng — <b>không kèm container</b>, dùng cho tổ đóng pallet.</p>
   <p><b>Mỗi nhóm một cỡ pallet:</b> khi đã dùng từ 2 nhóm trở lên, trong mục 🧱 hiện bảng <b>Cỡ pallet riêng theo nhóm</b> (Dài, Rộng, Dày, Kg pallet, Cao tối đa, Tải tối đa). Ô nào để trống thì nhóm đó dùng thông số chung; nhập số thì nhóm đó dùng cỡ riêng (vd nhóm A pallet 1200×1000, nhóm B pallet 1200×800 cao tối đa 1500). Bảng packing list / PDF / Excel có 1 dòng <b>Pallet</b> cho mỗi cỡ pallet đã dùng.</p>

@@ -408,3 +408,12 @@ body.pal-on #items th.palcol { color: #8a5a1f; cursor: pointer; }
 .pal-groups .pg-t { border-collapse: collapse; font-size: 12px; width: 100%; }
 .pal-groups .pg-t th, .pal-groups .pg-t td { padding: 2px 3px; text-align: center; border-bottom: 1px solid #eee; }
 .pal-groups .pg-t input { width: 58px; padding: 2px 3px; }
+/* Xếp tay pallet */
+.pal-edit-btn { display: none; }
+body.pal-on .pal-edit-btn { display: inline-block; }
+body.pal-edit .pal-edit-btn { background: #8a5a1f; color: #fff; border-color: #8a5a1f; }
+.pal-edit-bar { position: absolute; bottom: 10px; left: 10px; right: 10px; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px;
+  background: #fbf3e8; border: 1px solid #c79a5d; border-left: 5px solid #8a5a1f; border-radius: 8px; padding: 6px 10px; font-size: 13px; line-height: 1.35; box-shadow: 0 4px 14px rgba(0,0,0,.15); }
+.pal-edit-bar[hidden] { display: none; }
+.pal-edit-bar span { flex: 1 1 240px; min-width: 200px; }
+.pal-edit-bar button { white-space: nowrap; }
