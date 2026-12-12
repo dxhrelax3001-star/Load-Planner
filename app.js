@@ -172,11 +172,12 @@ function initContainer() {
   o.pallet = { on: false, l: 1200, w: 1000, h: 150, weight: 25, maxH: 1800, kg: 1000, stack: false, even: true, ...(o.pallet || {}) };
   const P = o.pallet, PF = { pL: 'l', pW: 'w', pH: 'h', pKgSelf: 'weight', pMaxH: 'maxH', pKg: 'kg' };
   const palState = () => { $('#palState').textContent = P.on ? `· BẬT ${P.l}×${P.w}, cao ≤ ${P.maxH}` : '· tắt'; $('#palBox').classList.toggle('on', !!P.on); document.body.classList.toggle('pal-on', !!P.on); };
-  $('#pOn').checked = !!P.on; $('#pStack').checked = !!P.stack; $('#pEven').checked = P.even !== false;
+  $('#pOn').checked = !!P.on; $('#pStack').checked = !!P.stack; $('#pEven').checked = P.even !== false; $('#pAuto').checked = !!P.auto;
   for (const [id, k] of Object.entries(PF)) { $('#' + id).value = P[k] || ''; $('#' + id).oninput = e => { P[k] = +e.target.value || 0; save(); palState(); renderPalGroups(); if (P.on) markStale('pallet'); }; }
   $('#pOn').onchange = e => { P.on = e.target.checked; save(); palState(); markStale('pallet'); };
   $('#pStack').onchange = e => { P.stack = e.target.checked; save(); if (P.on) markStale('pallet'); };
   $('#pEven').onchange = e => { P.even = e.target.checked; save(); if (P.on) markStale('pallet'); };
+  $('#pAuto').onchange = e => { P.auto = e.target.checked; save(); if (P.on) markStale('pallet'); };
   palState();
   // Tên dự án (ô trên thanh trên cùng)
   $('#projName').value = project.name || '';
@@ -786,6 +787,7 @@ function analyzePlan(R = result) {
       + (R.looseOver ? ` · <b>${R.looseOver}</b> kiện không đủ chỗ trên số pallet đã định (cột Số pallet) → xếp rời` : '')
       + (R.looseCount - (R.looseChosen || 0) - (R.looseOver || 0) > 0 ? ` · <b>${R.looseCount - (R.looseChosen || 0) - (R.looseOver || 0)}</b> kiện không vừa pallet được xếp rời` : ''));
     const P = project.opt.pallet || {}, low = R.palInfo.filter(p => p.h - (p.base ?? P.h) < ((p.maxH ?? P.maxH) - (p.base ?? P.h)) * 0.5);
+    if (R.palAuto?.length) add('info', '📐 Tự chỉnh cỡ pallet: ' + R.palAuto.map(c => `nhóm ${c.grp} ${c.from} → <b>${c.to}</b>`).join(' · ') + ' (bỏ tích <b>Tự chỉnh cỡ pallet</b> để giữ cỡ đã nhập)');
     if (low.length && R.palInfo.length > 1) add('tip', `${low.length} pallet cao chưa tới nửa mức cho phép (vd pallet #${low[0].no} cao ${fmt(low[0].h)} mm) — có thể tăng <b>Cao tối đa cả pallet</b> hoặc bật <b>Cho chồng pallet</b> để đỡ tốn chỗ.`);
   }
   R.containers.forEach((c, i) => {
@@ -1734,7 +1736,7 @@ function afterEdit() { manualDirty = true; refresh(); savePlan(); if (!manual.pi
 function savePlan() {
   if (result?.palEdit) return; // đang xếp tay pallet: chỉ lưu khi bấm Áp dụng
   project.plan = result ? { strategy: result.strategy, containers: result.containers.map(c => ({ spec: { ...specOf(c), maxWeight: null }, boxes: c.boxes.map(({ x, y, z, l, w, h, t, step, pal }) => ({ x, y, z, l, w, h, t, step, ...(pal ? { pal } : {}) })) })),
-    items: result.items, palInfo: result.palInfo || null, looseCount: result.looseCount ?? null, base: { ...result.base, maxWeight: null }, manualDirty } : null;
+    items: result.items, palInfo: result.palInfo || null, palAuto: result.palAuto || null, looseCount: result.looseCount ?? null, base: { ...result.base, maxWeight: null }, manualDirty } : null;
   save();
 }
 

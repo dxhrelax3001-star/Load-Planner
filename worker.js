@@ -1,4 +1,4 @@
-import { plan, palletize } from './packer.js';
+import { plan, palletize, orientations } from './packer.js';
 
 const PAL_COLOR = '#b08350';
 
@@ -80,7 +80,8 @@ function planWithPallets(items, fleet, opt) {
   const keys = [...new Set(items.filter(it => !it.noPallet && it.qty > 0).map(grpOf))].sort();
   const pallets = [], palGrp = [], palSpec = [], loose = [];
   for (const g of keys) {
-    const S = specG(P, g);
+    let S = specG(P, g);
+    if (P.auto) S = growSpec(S, items.filter(it => !it.noPallet && grpOf(it) === g), fleet);
     const r = palletize(items.map(it => (!it.noPallet && grpOf(it) === g) ? it : { ...it, qty: 0 }), S, opt);
     for (const bx of r.pallets) { pallets.push(bx); palGrp.push(g); palSpec.push(S); }
     loose.push(...r.loose);
@@ -127,8 +128,60 @@ function fillPallets(items, opt, pals) {
   return { ok: true, pallets: out };
 }
 
+/** Tự chỉnh cỡ pallet — bước 1: kiện to hơn mặt pallet → nới pallet cho vừa kiện (không vượt lòng cont) thay vì xếp rời */
+function growSpec(S, its, fleet) {
+  const fl = (Array.isArray(fleet) ? fleet : [fleet]).map(f => f && (f.spec || f)).filter(Boolean);
+  const maxL = Math.max(...fl.map(c => +c.l || 0)), maxW = Math.max(...fl.map(c => +c.w || 0));
+  const hMax = +S.maxH - +S.h, kg = +S.kg > 0 ? +S.kg : Infinity;
+  let L = +S.l, W = +S.w;
+  for (const it of its) {
+    if (!(+it.qty > 0) || +it.weight > kg) continue;
+    let best = null;
+    for (const [a, b, h] of orientations(it)) {
+      if (h > hMax + 0.5) continue;
+      for (const [x, y] of [[a, b], [b, a]]) {
+        const nl = Math.max(L, x), nw = Math.max(W, y);
+        if (Math.max(nl, nw) > maxL || Math.min(nl, nw) > maxW) continue;
+        if (!best || nl * nw < best[0] * best[1]) best = [nl, nw];
+      }
+    }
+    if (best) [L, W] = best;
+  }
+  return L === +S.l && W === +S.w ? S : { ...S, l: L, w: W };
+}
+
+/** Tự chỉnh cỡ pallet — bước 2: thu mặt pallet vừa khít phần hàng (làm tròn lên 10 mm), các pallet cùng nhóm cùng cỡ.
+ *  Đưa hàng về góc (0,0), xoay sao cho chiều dài ≥ chiều rộng. Trả về palSpec mới + danh sách thay đổi để báo người dùng. */
+function trimPallets(pallets, palGrp, palSpec, orig) {
+  const ceil10 = v => Math.ceil(v / 10 - 1e-6) * 10;
+  const dims = pallets.map((bx, i) => {
+    const x0 = Math.min(...bx.map(b => b.x)), y0 = Math.min(...bx.map(b => b.y));
+    let nb = bx.map(b => ({ ...b, x: b.x - x0, y: b.y - y0 }));
+    let L = Math.max(...nb.map(b => b.x + b.l)), W = Math.max(...nb.map(b => b.y + b.w));
+    if (W > L + 0.5) { nb = nb.map(b => ({ ...b, x: b.y, y: b.x, l: b.w, w: b.l })); [L, W] = [W, L]; }
+    pallets[i] = nb;
+    return [L, W];
+  });
+  const key = i => palGrp[i] + '|' + palSpec[i].l + '×' + palSpec[i].w;
+  const size = {};
+  dims.forEach(([L, W], i) => { const k = key(i), s = size[k] || (size[k] = [0, 0]); s[0] = Math.max(s[0], L); s[1] = Math.max(s[1], W); });
+  const changes = new Map();
+  const out = palSpec.map((S, i) => {
+    const [L, W] = size[key(i)], l = Math.max(ceil10(L), ceil10(W)), w = Math.min(ceil10(L), ceil10(W));
+    const o = orig ? orig[i] : S;
+    if (l !== +o.l || w !== +o.w) changes.set(palGrp[i] + o.l + o.w, { grp: palGrp[i], from: `${+o.l}×${+o.w}`, to: `${l}×${w}` });
+    return { ...S, l, w };
+  });
+  return { palSpec: out, changes: [...changes.values()] };
+}
+
 function loadPallets(items, fleet, opt, pallets, palGrp, palSpec, loose) {
   const P = opt.pallet;
+  let palAuto = null;
+  if (P.auto && pallets.length) {
+    const t = trimPallets(pallets, palGrp, palSpec, palGrp.map((g, i) => palSpec[i]._orig || specG(P, g)));
+    palSpec = t.palSpec; palAuto = t.changes;
+  }
   // Cho chồng theo nhóm: 'all' = mọi pallet / kiện rời được đặt lên · 'same' = chỉ pallet cùng nhóm · 'no' = không · trống = theo ô chung
   const stk = g => { const v = (P.groups || {})[g]?.stack; return v === 'all' || v === 'same' || v === 'no' ? v : (P.stack ? 'all' : 'no'); };
   const grps = [...new Set(palGrp)];
@@ -179,10 +232,10 @@ function loadPallets(items, fleet, opt, pallets, palGrp, palSpec, loose) {
   const extraItems = palTypes.map(p => ({ name: `Pallet ${+p.S.l}×${+p.S.w}` + (palTypes.length > 1 ? ` (nhóm ${[...p.grps].join(', ')})` : ''),
     l: +p.S.l, w: +p.S.w, h: +p.S.h, weight: +p.S.weight, qty: p.qty, rotate: 'upright',
     stackable: true, maxLoad: 0, floorOnly: false, priority: 1, color: PAL_COLOR, pallet: true }));
-  const palInfo = pallets.map((bx, i) => ({ no: i + 1, grp: palGrp[i], base: +palSpec[i].h, maxH: +palSpec[i].maxH, n: bx.length,
+  const palInfo = pallets.map((bx, i) => ({ no: i + 1, grp: palGrp[i], l: +palSpec[i].l, w: +palSpec[i].w, base: +palSpec[i].h, maxH: +palSpec[i].maxH, n: bx.length,
     h: +palSpec[i].h + bx.reduce((m, b) => Math.max(m, b.z + b.h), 0),
     kg: +palSpec[i].weight + bx.reduce((s, b) => s + b.unit.weight, 0), vol: bx.reduce((s, b) => s + b.l * b.w * b.h, 0) }));
   const totalUnits = items.reduce((s, it) => s + (it.qty || 0), 0) + pallets.length;
-  return { ok: true, strategy: r.strategy, containers, unplaced, totalUnits, extraItems, palInfo, looseCount: loose.length,
+  return { ok: true, strategy: r.strategy, containers, unplaced, totalUnits, extraItems, palInfo, palAuto, looseCount: loose.length,
     looseChosen: loose.filter(u => u.noPallet).length, looseOver: loose.filter(u => u.over).length };
 }
