@@ -229,7 +229,10 @@ function loadPallets(items, fleet, opt, pallets, palGrp, palSpec, loose) {
     unplaced[pt] = (unplaced[pt] || 0) + 1;
     for (const q of pallets[u._pal]) unplaced[q.unit.typeIndex] = (unplaced[q.unit.typeIndex] || 0) + 1;
   }
-  const extraItems = palTypes.map(p => ({ name: `Pallet ${+p.S.l}×${+p.S.w}` + (palTypes.length > 1 ? ` (nhóm ${[...p.grps].join(', ')})` : ''),
+  // Chiều cao cả pallet + hàng của các pallet cùng cỡ → ghi vào tên dòng pallet (packing list, PDF, Excel)
+  const fullH = t => { const hs = pallets.map((bx, i) => palT[i] === t ? Math.round(+palSpec[i].h + bx.reduce((m, b) => Math.max(m, b.z + b.h), 0)) : null).filter(v => v != null);
+    const a = Math.min(...hs), b = Math.max(...hs); return a === b ? `${a}` : `${a}–${b}`; };
+  const extraItems = palTypes.map((p, t) => ({ name: `Pallet ${+p.S.l}×${+p.S.w}` + (palTypes.length > 1 ? ` (nhóm ${[...p.grps].join(', ')})` : '') + ` · cao cả hàng ${fullH(t)} mm`,
     l: +p.S.l, w: +p.S.w, h: +p.S.h, weight: +p.S.weight, qty: p.qty, rotate: 'upright',
     stackable: true, maxLoad: 0, floorOnly: false, priority: 1, color: PAL_COLOR, pallet: true }));
   const palInfo = pallets.map((bx, i) => ({ no: i + 1, grp: palGrp[i], l: +palSpec[i].l, w: +palSpec[i].w, base: +palSpec[i].h, maxH: +palSpec[i].maxH, n: bx.length,
