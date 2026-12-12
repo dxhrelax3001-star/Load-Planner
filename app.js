@@ -205,6 +205,7 @@ function renderItems() {
       <td><input type="number" class="ml" data-k="maxLoad" value="${it.maxLoad || ''}" min="0" placeholder="∞"></td>
       <td class="c"><input type="checkbox" data-k="floorOnly" ${it.floorOnly ? 'checked' : ''}></td>
       <td class="c palcol"><select data-k="onPal" title="Nhóm pallet: kiện cùng nhóm gom chung pallet, khác nhóm không lẫn · Rời = xếp thẳng vào cont">${PAL_GROUPS.map(g => `<option value="${g}" ${(it.noPallet ? 'Rời' : (it.palGroup || 'A')) === g ? 'selected' : ''}>${g}</option>`).join('')}</select></td>
+      <td class="palcol"><input type="number" class="ppl" data-k="perPal" value="${it.perPal || ''}" min="0" placeholder="—" ${it.noPallet ? 'disabled' : ''} title="SL/pallet: mỗi pallet chứa tối đa bấy nhiêu kiện loại này. Để trống = xếp tối đa vừa pallet"></td>
       <td class="c"><input type="checkbox" data-k="dropFirst" ${it.dropFirst ? 'checked' : ''}></td>
       <td><input type="number" class="pr" data-k="priority" value="${it.priority}" min="1"></td>
       <td><button class="del" title="Xoá">✕</button></td>
@@ -284,7 +285,7 @@ function fitsAny(it, C) {
 $('#items tbody').addEventListener('input', e => {
   const el = e.target, tr = el.closest('tr'); if (!tr || !el.dataset.k) return;
   const it = project.items[+tr.dataset.i], k = el.dataset.k;
-  if (k === 'onPal') { setPalGroup(it, el.value); save(); renderPalGroups(); if (project.opt.pallet?.on) markStale('pallet'); return; }
+  if (k === 'onPal') { setPalGroup(it, el.value); const pp = tr.querySelector('input.ppl'); if (pp) pp.disabled = !!it.noPallet; save(); renderPalGroups(); if (project.opt.pallet?.on) markStale('pallet'); return; }
   if (el.type === 'checkbox') it[k] = el.checked;
   else if (el.type === 'number') it[k] = el.value === '' ? 0 : +el.value;
   else it[k] = el.value;
@@ -305,16 +306,14 @@ function setPalGroup(it, g) {
   else { delete it.noPallet; if (g === 'A') delete it.palGroup; else it.palGroup = g; }
 }
 // Bảng "Cỡ pallet theo nhóm" trong mục 🧱: chỉ hiện các nhóm đang dùng; ô trống = theo thông số chung ở trên
-const PG_F = [['l', 'Dài'], ['w', 'Rộng'], ['h', 'Dày'], ['weight', 'Kg pallet'], ['maxH', 'Cao tối đa'], ['kg', 'Tải tối đa']];
+const PG_F = [['l', 'Dài'], ['w', 'Rộng'], ['h', 'Dày'], ['weight', 'Kg pallet'], ['maxH', 'Cao tối đa'], ['kg', 'Tải tối đa'], ['count', 'Số pallet']];
 function renderPalGroups() {
   const box = $('#palGroups'); if (!box) return;
   const P = project.opt.pallet || {}, used = [...new Set(project.items.filter(it => !it.noPallet).map(it => it.palGroup || 'A'))].sort();
-  if (used.length < 2 && !Object.keys(P.groups || {}).some(g => used.includes(g))) {
-    box.innerHTML = '<div class="legend-help">Muốn mỗi nhóm một cỡ pallet: chọn nhóm A, B… ở cột <b>Pallet</b> trong bảng kiện, bảng cỡ riêng theo nhóm sẽ hiện ở đây.</div>'; return;
-  }
-  box.innerHTML = `<div class="pg-h">Cỡ pallet riêng theo nhóm <small>(ô trống = theo thông số chung ở trên)</small></div>
+  if (!used.length) { box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="pg-h">Cỡ pallet & số pallet theo nhóm <small>(ô trống = theo thông số chung ở trên · Số pallet trống = máy tự tính)</small></div>
     <table class="pg-t"><tr><th>Nhóm</th>${PG_F.map(([, t]) => `<th>${t}</th>`).join('')}<th>Số loại kiện</th></tr>`
-    + used.map(g => `<tr><td><b>${g}</b></td>${PG_F.map(([k]) => `<td><input type="number" min="0" data-pg="${g}" data-pk="${k}" value="${+(P.groups?.[g]?.[k]) || ''}" placeholder="${P[k] || (k === 'kg' ? '∞' : '')}"></td>`).join('')}<td class="c">${project.items.filter(it => !it.noPallet && (it.palGroup || 'A') === g).length}</td></tr>`).join('')
+    + used.map(g => `<tr><td><b>${g}</b></td>${PG_F.map(([k]) => `<td><input type="number" min="0" data-pg="${g}" data-pk="${k}" value="${+(P.groups?.[g]?.[k]) || ''}" placeholder="${k === 'count' ? 'tự động' : P[k] || (k === 'kg' ? '∞' : '')}" ${k === 'count' ? 'class="pg-cnt" title="Số pallet của nhóm này: hàng chia đều cho đúng số pallet; hàng không đủ chỗ sẽ xếp rời. Để trống = máy tự tính số pallet ít nhất"' : ''}></td>`).join('')}<td class="c">${project.items.filter(it => !it.noPallet && (it.palGroup || 'A') === g).length}</td></tr>`).join('')
     + '</table>';
 }
 $('#palGroups').addEventListener('input', e => {
@@ -619,7 +618,7 @@ $('#fileOpen').onchange = async e => {
 
 /* ================== Tính toán ================== */
 let worker;
-const normItems = () => project.items.map(it => ({ ...it, l: +it.l, w: +it.w, h: +it.h, weight: +it.weight || 0, qty: qtyOf(it), maxLoad: +it.maxLoad || 0, priority: +it.priority || 1 }));
+const normItems = () => project.items.map(it => ({ ...it, l: +it.l, w: +it.w, h: +it.h, weight: +it.weight || 0, qty: qtyOf(it), maxLoad: +it.maxLoad || 0, priority: +it.priority || 1, perPal: +it.perPal > 0 ? Math.floor(+it.perPal) : 0 }));
 const contInfo = () => { ensureFleet(); return specOfRow(project.fleet[0], 0); };
 const fleetRows = () => { ensureFleet(); return project.fleet.map((r, k) => ({ spec: specOfRow(r, k), qty: r.qty > 0 ? r.qty : null })); };
 /** Kích thước / tải của 1 container trong phương án (mỗi container có thể là loại khác nhau) */
@@ -782,7 +781,8 @@ function analyzePlan(R = result) {
     const grpTxt = Object.keys(grpN).length > 1 ? ' (' + Object.entries(grpN).map(([g, n]) => `nhóm ${g}: ${n}`).join(', ') + ')' : '';
     add('info', `🧱 Đã gom thành <b>${R.palInfo.length} pallet</b>${grpTxt} · cao ${fmt(Math.min(...hs))}–${fmt(Math.max(...hs))} mm · nặng ${fmt(Math.min(...ks))}–${fmt(Math.max(...ks))} kg`
       + (R.looseChosen ? ` · <b>${R.looseChosen}</b> kiện chọn xếp rời (cột Pallet = Rời)` : '')
-      + (R.looseCount - (R.looseChosen || 0) > 0 ? ` · <b>${R.looseCount - (R.looseChosen || 0)}</b> kiện không vừa pallet được xếp rời` : ''));
+      + (R.looseOver ? ` · <b>${R.looseOver}</b> kiện không đủ chỗ trên số pallet đã định (cột Số pallet) → xếp rời` : '')
+      + (R.looseCount - (R.looseChosen || 0) - (R.looseOver || 0) > 0 ? ` · <b>${R.looseCount - (R.looseChosen || 0) - (R.looseOver || 0)}</b> kiện không vừa pallet được xếp rời` : ''));
     const P = project.opt.pallet || {}, low = R.palInfo.filter(p => p.h - (p.base ?? P.h) < ((p.maxH ?? P.maxH) - (p.base ?? P.h)) * 0.5);
     if (low.length && R.palInfo.length > 1) add('tip', `${low.length} pallet cao chưa tới nửa mức cho phép (vd pallet #${low[0].no} cao ${fmt(low[0].h)} mm) — có thể tăng <b>Cao tối đa cả pallet</b> hoặc bật <b>Cho chồng pallet</b> để đỡ tốn chỗ.`);
   }
@@ -2140,6 +2140,7 @@ function evalAt(p, x, y, others, othersU, oi = p.oi) {
   const kg = others.reduce((s, b) => s + result.items[b.t].weight, 0);
   if (!reason && C.kg && kg + it.weight > C.kg) reason = 'Vượt tải trọng container';
   if (!reason && !p.from && remainingByType()[p.t] <= 0) reason = 'Loại kiện này đã xếp hết';
+  if (!reason && C.pal && it.perPal > 0 && others.filter(b => b.t === p.t).length >= it.perPal) reason = `Pallet này đã đủ ${it.perPal} kiện (SL/pallet)`;
   return { cand, reason };
 }
 

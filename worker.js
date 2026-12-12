@@ -69,7 +69,7 @@ function solve(items, container, fleet, opt, fixed) {
 }
 
 /** Cỡ pallet của nhóm g: thông số chung, ô nào của nhóm có nhập (> 0) thì dùng giá trị riêng */
-const specG = (P, g) => { const o = (P.groups || {})[g] || {}, r = { ...P }; for (const k of ['l', 'w', 'h', 'weight', 'maxH', 'kg']) if (+o[k] > 0) r[k] = +o[k]; return r; };
+const specG = (P, g) => { const o = (P.groups || {})[g] || {}, r = { ...P, count: 0 }; for (const k of ['l', 'w', 'h', 'weight', 'maxH', 'kg', 'count']) if (+o[k] > 0) r[k] = +o[k]; return r; };
 const grpOf = it => String(it.palGroup || 'A');
 
 /** Giai đoạn 1: gom kiện lên pallet · Giai đoạn 2: xếp pallet (coi như 1 khối) + kiện rời vào cont,
@@ -118,7 +118,7 @@ function fillPallets(items, opt, pals) {
     const its = items.map((it, t) => ({ ...it, qty: cnt[t] + (!it.noPallet && grpOf(it) === g ? Math.max(0, rem[t]) : 0) }));
     if (!its.some((it, t) => it.qty > cnt[t])) continue;
     const S = specG(P, g), spec = { id: 'pal:' + g, l: +S.l, w: +S.w, h: Math.max(1, +S.maxH - +S.h), maxWeight: +S.kg > 0 ? +S.kg : Infinity, kg: +S.kg || 0 };
-    const r = plan(its, [{ spec, qty: null }], { ...opt, corners: false, layer: true, maxContainers: 2000 }, fixed.map(p => ({ spec, boxes: p.boxes })));
+    const r = plan(its, [{ spec, qty: null }], { ...opt, corners: false, layer: true, perCap: true, maxContainers: 2000 }, fixed.map(p => ({ spec, boxes: p.boxes })));
     r.containers.forEach((c, k) => {
       const boxes = c.boxes.map(b => ({ x: b.x, y: b.y, z: b.z, l: b.l, w: b.w, h: b.h, t: b.unit.typeIndex }));
       if (k < idx.length) out[idx[k]].boxes = boxes; else if (boxes.length) out.push({ grp: g, boxes });
@@ -179,5 +179,5 @@ function loadPallets(items, fleet, opt, pallets, palGrp, palSpec, loose) {
     kg: +palSpec[i].weight + bx.reduce((s, b) => s + b.unit.weight, 0), vol: bx.reduce((s, b) => s + b.l * b.w * b.h, 0) }));
   const totalUnits = items.reduce((s, it) => s + (it.qty || 0), 0) + pallets.length;
   return { ok: true, strategy: r.strategy, containers, unplaced, totalUnits, extraItems, palInfo, looseCount: loose.length,
-    looseChosen: loose.filter(u => u.noPallet).length };
+    looseChosen: loose.filter(u => u.noPallet).length, looseOver: loose.filter(u => u.over).length };
 }

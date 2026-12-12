@@ -107,9 +107,13 @@ function packOne(units, C, opt, initial = []) {
     p.x >= o.x - EPS && p.x < o.x + o.l - EPS && p.y >= o.y - EPS && p.y < o.y + o.w - EPS && p.z >= o.z - EPS && p.z < o.z + o.h - EPS));
   const left = [];
   const usableL = C.l, usableW = C.w, usableH = C.h;
+  // opt.perCap (xếp lên pallet): mỗi pallet tối đa u.perPal kiện loại đó (cột SL/pallet)
+  const cnt = {};
+  if (opt.perCap) for (const b of boxes) if (b.unit?.typeIndex != null) cnt[b.unit.typeIndex] = (cnt[b.unit.typeIndex] || 0) + 1;
 
   for (const u of units) {
     if (weight + u.weight > C.maxWeight + 1e-6) { left.push(u); continue; }
+    if (opt.perCap && u.perPal > 0 && (cnt[u.typeIndex] || 0) >= u.perPal) { left.push(u); continue; }
     let best = null;
     const oris = orientations(u);
     for (const p of eps) {
@@ -131,6 +135,7 @@ function packOne(units, C, opt, initial = []) {
     for (const s of best.sup) s.box.loadOn += s.share;
     boxes.push(b);
     weight += u.weight;
+    if (opt.perCap) cnt[u.typeIndex] = (cnt[u.typeIndex] || 0) + 1;
     eps = updateEPs(eps, b, boxes, C);
   }
   return { boxes: nBlocks ? boxes.filter(b => !b.corner) : boxes, left, weight };
@@ -287,13 +292,41 @@ export function plan(items, fleet, opt = {}, fixed = []) {
  * Trả về { pallets: [boxes đã xếp trên từng pallet (toạ độ trên mặt pallet)], loose: [kiện không vừa pallet → xếp rời] }
  */
 export function palletize(items, P, opt = {}) {
-  const o = { minSupport: 0.75, ...opt, layer: true };
+  const o = { minSupport: 0.75, ...opt, layer: true, perCap: true };
   const spec = { l: +P.l, w: +P.w, h: Math.max(1, +P.maxH - +P.h), maxWeight: +P.kg > 0 ? +P.kg : Infinity };
   const fits = u => u.weight <= spec.maxWeight && orientations(u).some(([l, w, h]) => l <= spec.l + EPS && w <= spec.w + EPS && h <= spec.h + EPS);
   const loose = [];
   let rem = expand(items).filter(u => fits(u) || (loose.push(u), false));
   const volOf = r => r.boxes.reduce((t, b) => t + b.l * b.w * b.h, 0);
   const pallets = [];
+  const topOf = bx => bx.reduce((m, b) => Math.max(m, b.z + b.h), 0);
+  // Số pallet cố định (cột "Số pallet" của nhóm): chia đều kiện cho đúng N pallet; không đủ chỗ → xếp rời (đánh dấu over)
+  const N = Math.floor(+P.count || 0);
+  if (N > 0 && rem.length) {
+    const all = rem.slice().sort((a, b) => a.typeIndex - b.typeIndex || a.seq - b.seq);
+    const buckets = Array.from({ length: N }, () => []);
+    all.forEach((u, i) => buckets[i % N].push(u));
+    let left = [];
+    for (const bk of buckets) {
+      let best = null;
+      for (const name of Object.keys(STRATEGIES)) {
+        const r = packOne(sortUnits(bk, STRATEGIES[name]), spec, o, []);
+        if (!best || r.left.length < best.left.length || (r.left.length === best.left.length && topOf(r.boxes) < topOf(best.boxes))) best = r;
+      }
+      pallets.push(best.boxes); left.push(...best.left);
+    }
+    // phần chưa vừa: thử nhét thêm vào các pallet còn chỗ
+    for (let i = 0; i < N && left.length; i++) {
+      let best = null;
+      for (const name of Object.keys(STRATEGIES)) {
+        const r = packOne(sortUnits(left, STRATEGIES[name]), spec, o, pallets[i]);
+        if (!best || r.left.length < best.left.length) best = r;
+      }
+      pallets[i] = best.boxes; left = best.left;
+    }
+    loose.push(...left.map(u => ({ ...u, over: true })));
+    return { pallets: pallets.filter(p => p.length), loose };
+  }
   while (rem.length && pallets.length < 2000) {
     let best = null;
     for (const name of Object.keys(STRATEGIES)) {
