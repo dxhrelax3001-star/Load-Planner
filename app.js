@@ -2959,3 +2959,29 @@ function loadPlan() {
   refresh();
   setView('iso'); // mở web / mở dự án: căn góc nhìn 3D cho thấy trọn cont
 }
+
+/* Báo có bản mới: web tổng ghi version.txt mỗi lần cập nhật. Trang đang mở sẵn (hoặc mở lại bằng nút Quay lại) vẫn chạy
+   code cũ → kiểm tra 5 phút / lần và khi quay lại tab; khác bản đang chạy thì hiện thanh "Tải lại".
+   Chạy trên máy (localhost) không có version.txt → bỏ qua. Dự án đang làm đã tự lưu trong trình duyệt nên tải lại không mất. */
+(() => {
+  let cur = null;
+  const check = async () => {
+    try {
+      const r = await fetch('version.txt', { cache: 'no-store' }); if (!r.ok) return;
+      const v = (await r.text()).trim(); if (!v || v.length > 40 || /</.test(v)) return;
+      if (cur === null) { cur = v; return; }
+      if (v !== cur && !document.getElementById('newVer')) {
+        const b = document.createElement('div'); b.id = 'newVer';
+        b.style.cssText = 'position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:9999;background:#1a73e8;color:#fff;padding:9px 14px;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.25);font:14px system-ui,sans-serif;display:flex;gap:12px;align-items:center';
+        b.innerHTML = '<span>Đã có bản mới của Load Planner.</span><button style="background:#fff;color:#1a73e8;border:0;border-radius:6px;padding:5px 12px;font-weight:600;cursor:pointer">Tải lại</button><button title="Để sau" style="background:none;color:#fff;border:0;font-size:18px;cursor:pointer">×</button>';
+        const [ok, no] = b.querySelectorAll('button');
+        ok.onclick = () => { try { save(); } catch (e) {} location.reload(); };
+        no.onclick = () => b.remove();
+        document.body.appendChild(b);
+      }
+    } catch (e) {}
+  };
+  check(); setInterval(check, 5 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+  window.addEventListener('pageshow', e => { if (e.persisted) check(); });
+})();
