@@ -327,10 +327,11 @@ body.hsplitting #viewer { pointer-events: none; }
 @media (max-width: 1100px) { .actions .bs { display: none; } }
 
 /* Bảng kiện trên màn hẹp: ô nhỏ lại, cột màu + tên luôn hiện khi cuộn ngang */
-#items td:nth-child(-n+2), #items th:nth-child(-n+2) { position: sticky; background: #fff; z-index: 1; }
-#items th:nth-child(-n+2) { background: #f5f7fa; z-index: 2; }
-#items td:nth-child(1), #items th:nth-child(1) { left: 0; }
-#items td:nth-child(2), #items th:nth-child(2) { left: 30px; box-shadow: 2px 0 0 var(--line); }
+#items td:nth-child(-n+3), #items th:nth-child(-n+3) { position: sticky; background: #fff; z-index: 1; }
+#items th:nth-child(-n+3) { background: #f5f7fa; z-index: 2; }
+#items td:nth-child(1), #items th:nth-child(1) { left: 0; width: 26px; min-width: 26px; max-width: 26px; box-sizing: border-box; }
+#items td:nth-child(2), #items th:nth-child(2) { left: 26px; }
+#items td:nth-child(3), #items th:nth-child(3) { left: 56px; box-shadow: 2px 0 0 var(--line); }
 @media (max-width: 1440px) {
   #items input[type=number] { width: 54px; }
   #items input.qty { width: 44px; } #items input.pr { width: 36px; } #items input.ml { width: 50px; }
@@ -391,7 +392,7 @@ body.manual-on #items th.mcol { color: #a35a00; }
 .sb-chip.all { background:#e8f5ec; border-color:#2e9b57; } .sb-chip.some { background:#fff6e0; border-color:#e0a030; }
 .sb-chip.none { background:#f1f1f1; color:#999; text-decoration:line-through; }
 #items input.setn { width:90px; }
-#items tr.off td { opacity:.4; } #items tr.off td:nth-child(-n+3) { opacity:1; }
+#items tr.off td { opacity:.4; } #items tr.off td:nth-child(1) { opacity:1; }
 #items input.per { width:52px; }
 .sb-item { display:inline-flex; align-items:center; gap:3px; }
 .sb-n { font-size:12px; color:#555; } .sb-n input { width:46px; padding:1px 3px; }
@@ -426,3 +427,5 @@ body.pal-edit .pal-edit-btn { background: #8a5a1f; color: #fff; border-color: #8
 .gap-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 8px 0 4px; font-size: 12.5px; }
 .gap-row label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .gap-row input[type=number] { width: 60px !important; min-width: 0; padding: 3px 5px; }
+#items th.usecol { cursor: pointer; width: 22px; }
+#items tr.off input.name { text-decoration: line-through; }

@@ -198,7 +198,8 @@ function initContainer() {
 function renderItems() {
   const tb = $('#items tbody');
   tb.innerHTML = project.items.map((it, i) => `
-    <tr data-i="${i}">
+    <tr data-i="${i}" class="${it.off ? 'off' : ''}">
+      <td class="c"><input type="checkbox" class="use" data-k="use" ${it.off ? '' : 'checked'} title="Tích = dùng kiện này khi xếp · bỏ tích = tạm bỏ qua (giữ nguyên dữ liệu)"></td>
       <td><input type="color" data-k="color" value="${it.color}"></td>
       <td><input class="name" data-k="name" value="${esc(it.name)}"></td>
       <td><input class="setn" data-k="set" list="setList" value="${esc(it.set || '')}" placeholder="—"></td>
@@ -226,7 +227,7 @@ function renderItems() {
 /* ---- Kiện theo set: it.set = tên set (trùng tên = cùng 1 set), it.per = SL trong 1 set, project.setN[tên] = số set.
    Đặt số set → SL từng kiện trong set = SL/set × số set (cột SL vẫn sửa tay được; xếp tự động / tay dùng cột SL). ---- */
 const setOf = it => (it.set || '').trim();
-const qtyOf = it => +it.qty || 0;
+const qtyOf = it => it.off ? 0 : (+it.qty || 0); // bỏ tích cột ✓ = không dùng kiện này khi xếp
 const setN = k => project.setN && project.setN[k];
 function applySet(k) {
   const n = setN(k); if (n == null) return;
@@ -279,7 +280,8 @@ function updateItemSum() {
   const n = project.items.reduce((s, it) => s + qtyOf(it), 0);
   const v = project.items.reduce((s, it) => s + qtyOf(it) * it.l * it.w * it.h / 1e9, 0);
   const kg = project.items.reduce((s, it) => s + qtyOf(it) * (+it.weight || 0), 0);
-  $('#itemSum').textContent = `· ${project.items.length} loại · ${fmt(n)} kiện · ${fmt(v, 2)} m³ · ${fmt(kg)} kg`;
+  const nOn = project.items.filter(it => !it.off).length;
+  $('#itemSum').textContent = `· ${nOn < project.items.length ? `chọn ${nOn}/${project.items.length}` : project.items.length} loại · ${fmt(n)} kiện · ${fmt(v, 2)} m³ · ${fmt(kg)} kg`;
   document.querySelectorAll('#items tbody tr').forEach(tr => {
     const it = project.items[+tr.dataset.i];
     if (!it) return;
@@ -295,6 +297,7 @@ function fitsAny(it, C) {
 $('#items tbody').addEventListener('input', e => {
   const el = e.target, tr = el.closest('tr'); if (!tr || !el.dataset.k) return;
   const it = project.items[+tr.dataset.i], k = el.dataset.k;
+  if (k === 'use') { if (el.checked) delete it.off; else it.off = true; tr.classList.toggle('off', !!it.off); save(); updateItemSum(); renderPalGroups(); markStale('kiện'); return; }
   if (k === 'onPal') { setPalGroup(it, el.value); const pp = tr.querySelector('input.ppl'); if (pp) pp.disabled = !!it.noPallet; save(); renderPalGroups(); if (project.opt.pallet?.on) markStale('pallet'); return; }
   if (el.type === 'checkbox') it[k] = el.checked;
   else if (el.type === 'number') it[k] = el.value === '' ? 0 : +el.value;
@@ -338,6 +341,13 @@ $('#palGroups').addEventListener('input', e => {
   else if (+e.target.value > 0) o[k] = +e.target.value; else delete o[k];
   if (!Object.keys(o).length) delete G[g];
   save(); if (P.on) markStale('pallet');
+});
+// Bấm tiêu đề cột ✓: chọn tất cả / bỏ chọn tất cả
+document.querySelector('#items th.usecol').addEventListener('click', () => {
+  const all = project.items.every(it => !it.off);
+  project.items.forEach(it => { if (all) it.off = true; else delete it.off; });
+  save(); renderItems(); renderPalGroups(); markStale('kiện');
+  toast(all ? 'Đã bỏ chọn tất cả kiện' : 'Đã chọn tất cả kiện');
 });
 // Bấm tiêu đề cột Pallet: đưa tất cả về nhóm A, bấm lần nữa → tất cả Rời
 document.querySelector('#items th.palcol').addEventListener('click', () => {
@@ -668,7 +678,7 @@ function runPlan(fixed) {
   if (fleet.some(r => !(r.spec.l > 0 && r.spec.w > 0 && r.spec.h > 0))) return fail('Kích thước container không hợp lệ.');
   const items = fixed ? result.items : normItems();
   const cinfo = fixed ? result.base : fleet[0].spec;
-  if (!items.some(it => it.qty > 0)) return fail('Chưa có kiện hàng nào.');
+  if (!items.some(it => it.qty > 0)) return fail(!fixed && project.items.some(it => !it.off) === false && project.items.length ? 'Chưa tích chọn kiện nào ở cột ✓ trong bảng kiện.' : 'Chưa có kiện hàng nào.');
   $('#busy').hidden = false; $('#btnRun').disabled = true;
   worker?.terminate();
   worker = new Worker('worker.js', { type: 'module' });
