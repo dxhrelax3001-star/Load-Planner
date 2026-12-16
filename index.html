@@ -104,6 +104,16 @@
           <label>Số container tối đa<input type="number" id="oMaxC" min="1" max="200" value="50"></label>
         </div>
       </details>
+      <details class="opts" id="gapBox">
+        <summary>📏 Chừa khoảng trống trong cont <span id="gapState" class="pal-state"></span></summary>
+        <div class="grid-c">
+          <label>Cách vách trong cùng (mm)<input type="number" id="gFront" min="0" placeholder="0"></label>
+          <label>Cách mỗi vách bên (mm)<input type="number" id="gSide" min="0" placeholder="0"></label>
+          <label>Cách cửa (mm)<input type="number" id="gDoor" min="0" placeholder="0"></label>
+          <label>Chừa dưới nóc (mm)<input type="number" id="gTop" min="0" placeholder="0"></label>
+        </div>
+        <div class="legend-help">Hàng không được xếp vào khoảng chừa này (áp dụng cho mọi cont, cả xếp tự động lẫn xếp tay). Trên hình 3D, vùng được xếp có khung nét đứt màu cam. Bấm <b>Xếp tự động</b> sau khi đổi.</div>
+      </details>
       <details class="opts" id="palBox">
         <summary>🧱 Xếp lên pallet trước <span id="palState" class="pal-state"></span></summary>
         <label class="chk"><input type="checkbox" id="pOn"> Gom kiện lên pallet rồi mới xếp pallet vào cont</label>

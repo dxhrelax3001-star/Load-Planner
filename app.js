@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { orientations, canPlace, computeLoads, cornerBlocks } from './packer.js';
+import { orientations, canPlace, computeLoads, cornerBlocks, gapOf } from './packer.js';
 import { exportPdf, exportPalletPdf, palletsOf, loadScript } from './pdf.js';
 const needXLSX = () => loadScript('vendor/xlsx.full.min.js'); // SheetJS 0.18.5 — chỉ tải khi Nhập / Xuất Excel
 
@@ -125,7 +125,8 @@ function ensureFleet() {
   project.container = project.fleet[0];
 }
 const specName = r => (PRESETS.find(p => p.id === r.preset && p.l)?.name) || `Tuỳ chỉnh ${r.l}×${r.w}×${r.h}`;
-const specOfRow = (r, k) => ({ id: `${k}:${r.preset}`, preset: r.preset, name: specName(r), l: +r.l, w: +r.w, h: +r.h, kg: +r.kg || 0, maxWeight: +r.kg || Infinity });
+const specOfRow = (r, k) => ({ id: `${k}:${r.preset}`, preset: r.preset, name: specName(r), l: +r.l, w: +r.w, h: +r.h, kg: +r.kg || 0, maxWeight: +r.kg || Infinity,
+  ...(gapOf({ gap: project.opt?.gap }) ? { gap: { ...project.opt.gap } } : {}) });
 function renderFleet() {
   ensureFleet();
   const opts = PRESETS.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
@@ -168,6 +169,14 @@ function initContainer() {
   $('#oSupport').oninput = e => { o.support = +e.target.value; save(); markStale('tuỳ chọn'); };
   $('#oStrategy').onchange = e => { o.strategy = e.target.value; save(); markStale('tuỳ chọn'); };
   $('#oMaxC').oninput = e => { o.maxC = +e.target.value; save(); markStale('tuỳ chọn'); };
+  // Chừa khoảng trống trong cont
+  const GF = { gFront: 'front', gSide: 'side', gDoor: 'door', gTop: 'top' };
+  const gapState = () => { const g = gapOf({ gap: o.gap }); $('#gapState').textContent = g ? `· trong ${g.front} · bên ${g.side} · cửa ${g.door} · nóc ${g.top} mm` : '· không chừa'; };
+  for (const [id, k] of Object.entries(GF)) {
+    $('#' + id).value = +(o.gap?.[k]) || '';
+    $('#' + id).oninput = e => { o.gap = { ...(o.gap || {}), [k]: Math.max(0, +e.target.value || 0) }; save(); gapState(); markStale('khoảng chừa'); };
+  }
+  gapState();
   // Pallet: gom kiện lên pallet rồi xếp pallet vào cont
   o.pallet = { on: false, l: 1200, w: 1000, h: 150, weight: 25, maxH: 1800, kg: 1000, stack: false, even: true, auto: true, ...(o.pallet || {}) };
   const P = o.pallet, PF = { pL: 'l', pW: 'w', pH: 'h', pKgSelf: 'weight', pMaxH: 'maxH', pKg: 'kg' };
@@ -847,18 +856,19 @@ function analyzePlan(R = result) {
       }
     }
     // 5. Chỗ trống cuối cont → có thể thêm bao nhiêu kiện
-    const freeL = C.l - st.len;
+    const gq = gapOf(C) || { door: 0, side: 0, top: 0 }, uW = C.w - 2 * gq.side, uH = C.h - gq.top; // trừ khoảng chừa trống
+    const freeL = C.l - gq.door - st.len;
     if (freeL >= 300 && st.volPct < 92) {
       const kgLeft = (C.maxWeight || Infinity) - st.kg;
       const vOf = t => items[t].l * items[t].w * items[t].h;
       const fit = items.map((it, t) => {
         if (it.pallet || !it.qty) return { t, n: 0 };
         let n = 0;
-        for (const [l, w, h] of orientations(it)) n = Math.max(n, Math.floor(freeL / l) * Math.floor(C.w / w) * Math.floor(C.h / h));
+        for (const [l, w, h] of orientations(it)) n = Math.max(n, Math.floor(freeL / l) * Math.floor(uW / w) * Math.floor(uH / h));
         if (it.weight > 0) n = Math.min(n, Math.floor(kgLeft / it.weight));
         return { t, n };
       }).filter(f => f.n > 0).sort((a, b) => b.n * vOf(b.t) - a.n * vOf(a.t));
-      add('tip', `${tag}: còn trống <b>${fmt(freeL)} mm</b> cuối cont (~${fmt(freeL * C.w * C.h / 1e9, 1)} m³)`
+      add('tip', `${tag}: còn trống <b>${fmt(freeL)} mm</b> cuối cont (~${fmt(freeL * uW * uH / 1e9, 1)} m³)`
         + (fit.length ? ` — có thể thêm khoảng ${fit.slice(0, 2).map(f => `<b>${fmt(f.n)}</b> kiện ${name(f.t)}`).join(' hoặc ')}.` : '.'), i);
     }
   });
@@ -1162,6 +1172,12 @@ function buildScene() {
   shell.add(back, s1);
   const frame = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(L, H, W)), new THREE.LineBasicMaterial({ color: 0x14243a }));
   frame.position.set(L / 2, H / 2, W / 2); shell.add(frame);
+  const gp = !pe && gapOf(C);
+  if (gp) { // vùng được xếp hàng sau khi chừa khoảng trống: khung nét đứt cam
+    const uL = (C.l - gp.front - gp.door) / 1000, uW = (C.w - 2 * gp.side) / 1000, uH = (C.h - gp.top) / 1000;
+    const uz = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(uL, uH, uW)), new THREE.LineDashedMaterial({ color: 0xd97706, dashSize: 0.06, gapSize: 0.04 }));
+    uz.computeLineDistances(); uz.position.set(gp.front / 1000 + uL / 2, uH / 2, gp.side / 1000 + uW / 2); uz.name = 'gapZone'; shell.add(uz);
+  }
   if (!pe) { const door = textSprite('CỬA ▶', 0.3, '#14243a'); door.position.set(L + 0.5, H / 2, W / 2); door.name = 'door'; shell.add(door); }
   else { const cap = textSprite(`≤ ${fmt(C.h + +pe.h)} mm`, 0.12, '#8a5a1f'); cap.position.set(L / 2, H + 0.08, 0); shell.add(cap); }
   shell.visible = $('#vWalls').checked;

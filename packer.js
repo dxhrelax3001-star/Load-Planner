@@ -16,6 +16,13 @@ export function cornerBlocks(C) {
   ];
 }
 
+/** Khoảng chừa trống trong cont (mm): front = vách trong cùng, side = mỗi vách bên, door = phía cửa, top = dưới nóc. null nếu không chừa */
+export function gapOf(C) {
+  const g = C && C.gap; if (!g) return null;
+  const r = { front: +g.front || 0, side: +g.side || 0, door: +g.door || 0, top: +g.top || 0 };
+  return r.front || r.side || r.door || r.top ? r : null;
+}
+
 /** Các hướng đặt cho phép của một kiện */
 export function orientations(item) {
   const { l, w, h } = item;
@@ -97,6 +104,14 @@ function project(p, axis, boxes) {
 
 /** Xếp danh sách kiện (units) vào 1 container. Trả về {boxes, left} */
 function packOne(units, C, opt, initial = []) {
+  // Chừa khoảng trống: xếp trong lòng cont đã thu nhỏ rồi dời kiện về toạ độ cont thật
+  const gp = gapOf(C);
+  if (gp) {
+    const C2 = { ...C, l: Math.max(1, C.l - gp.front - gp.door), w: Math.max(1, C.w - 2 * gp.side), h: Math.max(1, C.h - gp.top), gap: null };
+    const r = packOne(units, C2, gp.top >= Math.max(CORNER, DOOR_BEAM) ? { ...opt, corners: false } : opt, initial.map(b => ({ ...b, x: b.x - gp.front, y: b.y - gp.side })));
+    r.boxes.forEach(b => { b.x += gp.front; b.y += gp.side; });
+    return r;
+  }
   const boxes = initial.map(b => ({ ...b }));
   const blocks = opt.corners ? cornerBlocks(C) : [], nBlocks = blocks.length;
   for (const g of blocks) boxes.push({ ...g, corner: true, unit: { weight: 0, stackable: false, maxLoad: 0 }, loadOn: 0 });
@@ -194,6 +209,9 @@ export function computeLoads(boxes) {
 export function canPlace(b, unit, boxes, C, minSupport) {
   if (b.x < -EPS || b.y < -EPS || b.z < -EPS || b.x + b.l > C.l + EPS || b.y + b.w > C.w + EPS || b.z + b.h > C.h + EPS)
     return 'Vượt ra ngoài container';
+  const gp = gapOf(C);
+  if (gp && (b.x < gp.front - EPS || b.x + b.l > C.l - gp.door + EPS || b.y < gp.side - EPS || b.y + b.w > C.w - gp.side + EPS || b.z + b.h > C.h - gp.top + EPS))
+    return 'Nằm trong khoảng chừa trống của cont';
   if (!C.noCorners && collides(b, cornerBlocks(C))) return 'Vướng gù / thanh cửa container';
   if (collides(b, boxes)) return 'Chồng lấn kiện khác';
   if (b.z > EPS && unit.floorOnly) return 'Kiện này chỉ được đặt trên sàn';
