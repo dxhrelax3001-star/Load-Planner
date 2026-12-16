@@ -710,24 +710,34 @@ export async function exportPalletPdf(ctx, progress) {
   };
   const content = p => { const m = new Map(); p.boxes.forEach(b => m.set(b.t, (m.get(b.t) || 0) + 1)); return [...m]; };
 
+  // Gộp các pallet giống hệt nhau (cùng nhóm, cỡ, cách xếp từng kiện) → 1 dòng tổng hợp + 1 trang
+  const rnd = v => Math.round(v);
+  const sig = p => [p.grp, rnd(p.L), rnd(p.W), rnd(p.base), ...p.boxes.map(b => [b.t, rnd(b.x), rnd(b.y), rnd(b.z), rnd(b.l), rnd(b.w), rnd(b.h)].join(',')).sort()].join('|');
+  const groups = [], gi = new Map();
+  for (const p of pals) { const k = sig(p); if (!gi.has(k)) { gi.set(k, groups.length); groups.push({ p, list: [] }); } groups[gi.get(k)].list.push(p); }
+  const nums = list => { const a = list.map(p => p.no).sort((x, y) => x - y), out = []; // 1,2,3,5 → "1–3, 5"
+    for (let i = 0; i < a.length; i++) { let j = i; while (j + 1 < a.length && a[j + 1] === a[j] + 1) j++; if (j > i + 1) out.push(`#${a[i]}–#${a[j]}`); else for (let k = i; k <= j; k++) out.push(`#${a[k]}`); i = j; }
+    return out.join(', '); };
+
   // ----- Trang tổng hợp -----
   progress('Đang tạo trang tổng hợp…');
   head(`${pals.length} pallet · ${fmt(pals.reduce((s, p) => s + p.boxes.length, 0))} kiện · ${fmt(pals.reduce((s, p) => s + p.kg, 0), 1)} kg`);
   let y = M + 20;
-  const sumRows = pals.map(p => [`Pallet #${p.no}`, p.grp, `${Math.round(p.L)}×${Math.round(p.W)}`, fmt(p.top), fmt(p.kg, 1), p.boxes.length,
+  const sumRows = groups.map(({ p, list }) => [nums(list), list.length, p.grp, `${Math.round(p.L)}×${Math.round(p.W)}`, fmt(p.top), fmt(p.kg, 1), p.boxes.length,
     content(p).map(([t, n]) => `${n} × ${name(t)}`).join(', ')]);
   const perPage = 26;
   for (let i = 0; i < sumRows.length; i += perPage) {
     if (i) { pdf.addPage('a4', 'landscape'); head('Tổng hợp (tiếp)'); y = M + 20; }
-    table(M, y, [['Pallet', 24], ['Nhóm', 14], ['Cỡ D×R (mm)', 26], ['Cao (mm)', 20, 'r'], ['Nặng (kg)', 20, 'r'], ['Số kiện', 16, 'r'], ['Hàng trên pallet', PW - 2 * M - 120]],
-      sumRows.slice(i, i + perPage).map(r => { const t = r[6]; return [...r.slice(0, 6), t.length > 120 ? t.slice(0, 117) + '…' : t]; }));
+    table(M, y, [['Pallet', 34], ['SL', 10, 'r'], ['Nhóm', 13], ['Cỡ D×R (mm)', 25], ['Cao (mm)', 18, 'r'], ['Nặng/pl (kg)', 22, 'r'], ['Kiện/pl', 15, 'r'], ['Hàng trên mỗi pallet', PW - 2 * M - 137]],
+      sumRows.slice(i, i + perPage).map(r => { const a = r[0].length > 20 ? r[0].slice(0, 19) + '…' : r[0], t = r[7]; return [a, ...r.slice(1, 7), t.length > 110 ? t.slice(0, 107) + '…' : t]; }));
   }
 
-  // ----- Mỗi pallet 1 trang -----
-  for (const p of pals) {
-    progress(`Đang vẽ pallet #${p.no}…`);
+  // ----- Mỗi kiểu pallet 1 trang (pallet giống nhau gộp chung) -----
+  for (const { p, list } of groups) {
+    progress(`Đang vẽ pallet ${nums(list)}…`);
     pdf.addPage('a4', 'landscape');
-    head(`Pallet #${p.no}${p.grp ? ' · nhóm ' + p.grp : ''} · cỡ ${Math.round(p.L)} × ${Math.round(p.W)} mm · cao ${fmt(p.top)} mm · nặng ${fmt(p.kg, 1)} kg · ${p.boxes.length} kiện`);
+    const lab = list.length > 1 ? `${list.length} pallet giống nhau ${nums(list)}` : `Pallet #${p.no}`;
+    head(`${lab.length > 48 ? lab.slice(0, 47) + '…' : lab}${p.grp ? ' · nhóm ' + p.grp : ''} · cỡ ${Math.round(p.L)} × ${Math.round(p.W)} mm · cao ${fmt(p.top)} mm · nặng ${fmt(p.kg, 1)} kg · ${p.boxes.length} kiện`);
     const iso = drawPalletIso(p, colorOf);
     pdf.addImage(iso, 'PNG', M, M + 19, 165, 117.3);
     const top = drawPalletTop(p, colorOf), tw = 105, th = Math.min(80, tw * top.h / top.w);
@@ -746,7 +756,8 @@ export async function exportPalletPdf(ctx, progress) {
       table(M, ly + 2, [['Tầng', 14], ['Z (mm)', 18, 'r'], ['Kiện', 133]], lay.slice(0, Math.floor((PH - ly - 12) / 6.2) - 1).map(r => [r[0], r[1], r[2].length > 90 ? r[2].slice(0, 87) + '…' : r[2]]));
     }
     font('normal', 8, [107, 118, 134]);
-    pdf.text(`Trong cont #${p.cont}`, PW - M, PH - 6, { align: 'right' });
+    const cs = [...new Set(list.map(q => q.cont))].sort((a, b) => a - b);
+    pdf.text(`${list.length > 1 ? `Mỗi pallet như trên · ${list.length} pallet · ` : ''}Trong cont #${cs.join(', #')}`, PW - M, PH - 6, { align: 'right' });
   }
   const fname = (project.name || 'Pallet').replace(/[\\/:*?"<>|]+/g, '_');
   pdf.save(`${fname}_Pallet_${new Date().toISOString().slice(0, 10)}.pdf`);
