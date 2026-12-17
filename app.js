@@ -784,10 +784,12 @@ function showResult() {
   const placed = R.containers.reduce((s, c) => s + c.boxes.length, 0);
   const unpl = Object.entries(R.unplaced);
   const totalVol = R.containers.reduce((s, c) => s + contStats(c).vol, 0);
+  // % rớt: n trên tổng; trả về " (x,x%…)" hoặc '' nếu không có tổng
+  const pctOf = (n, tot, label) => tot > 0 ? ` (<b>${fmt(n / tot * 100, 1)}%</b>${label})` : '';
   $('#summary').innerHTML = `
     <div><span class="big">${R.containers.length}</span> container: ${esc(mixText(R))}</div>
     <div>Đã xếp <b>${fmt(placed)}</b> / ${fmt(R.totalUnits)} kiện · ${fmt(totalVol, 2)} m³ · ${fmt(R.ms / 1000, 1)} s · chiến lược: ${esc(R.strategy || '-')}</div>
-    ${unpl.length ? `<div class="alert">⚠ Chưa xếp được ${fmt(unpl.reduce((s, [, n]) => s + n, 0))} kiện:<br>${unpl.map(([t, n]) => `• ${esc(R.items[t].name)}: ${n}`).join('<br>')}<br><small>Do kiện quá khổ, vượt tải trọng, hoặc đã đạt số container tối đa.</small></div>` : '<div class="good">✔ Đã xếp hết toàn bộ kiện hàng.</div>'}`;
+    ${unpl.length ? `<div class="alert">⚠ Chưa xếp được ${fmt(unpl.reduce((s, [, n]) => s + n, 0))} kiện${pctOf(unpl.reduce((s, [, n]) => s + n, 0), R.totalUnits, ' tổng số kiện')}:<br>${unpl.map(([t, n]) => `• ${esc(R.items[t].name)}: ${n}${R.items[t].qty ? ` / ${fmt(R.items[t].qty)}` : ''}${pctOf(n, R.items[t].qty, '')}`).join('<br>')}<br><small>Do kiện quá khổ, vượt tải trọng, hoặc đã đạt số container tối đa.</small></div>` : '<div class="good">✔ Đã xếp hết toàn bộ kiện hàng.</div>'}`;
   $('#summary').insertAdjacentHTML('beforeend', tipsHtml());
   renderLegend();
   buildScene();
