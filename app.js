@@ -790,10 +790,47 @@ function showResult() {
     <div><span class="big">${R.containers.length}</span> container: ${esc(mixText(R))}</div>
     <div>Đã xếp <b>${fmt(placed)}</b> / ${fmt(R.totalUnits)} kiện · ${fmt(totalVol, 2)} m³ · ${fmt(R.ms / 1000, 1)} s · chiến lược: ${esc(R.strategy || '-')}</div>
     ${unpl.length ? `<div class="alert">⚠ Chưa xếp được ${fmt(unpl.reduce((s, [, n]) => s + n, 0))} kiện${pctOf(unpl.reduce((s, [, n]) => s + n, 0), R.totalUnits, ' tổng số kiện')}:<br>${unpl.map(([t, n]) => `• ${esc(R.items[t].name)}: ${n}${R.items[t].qty ? ` / ${fmt(R.items[t].qty)}` : ''}${pctOf(n, R.items[t].qty, '')}`).join('<br>')}<br><small>Do kiện quá khổ, vượt tải trọng, hoặc đã đạt số container tối đa.</small></div>` : '<div class="good">✔ Đã xếp hết toàn bộ kiện hàng.</div>'}`;
+  if (!unpl.length && !R.palEdit && placed) $('#summary').insertAdjacentHTML('beforeend', '<div id="capInfo" class="cap-info"></div>');
   $('#summary').insertAdjacentHTML('beforeend', tipsHtml());
+  if (!unpl.length && !R.palEdit && placed) showCapacity(R);
   renderLegend();
   buildScene();
   if (manual.on) renderManual();
+}
+
+/* ---- Đã xếp hết hàng: cont nào còn chỗ thì báo mặt hàng nào còn xếp thêm được, bao nhiêu kiện (tính trong worker) ---- */
+const CAP_MAX = 999;
+let capWorker = null, capTimer = null;
+function capSig(R) {
+  return (project.opt.support || 75) + '#' + R.items.map(it => `${it.l}x${it.w}x${it.h}/${it.weight}/${it.qty}/${it.rotate}/${it.stackable}/${it.maxLoad}/${it.floorOnly}`).join(';')
+    + '#' + R.containers.map(c => { const C = specOf(c); return `${C.l}x${C.w}x${C.h}/${C.maxWeight}/${JSON.stringify(C.gap || '')}:` + c.boxes.map(b => `${b.t},${Math.round(b.x)},${Math.round(b.y)},${Math.round(b.z)},${Math.round(b.l)},${Math.round(b.w)},${Math.round(b.h)}`).join(' '); }).join('|');
+}
+function renderCapacity(R) {
+  const el = $('#capInfo'); if (!el) return;
+  const cap = R._cap;
+  if (!cap || cap.sig !== capSig(R)) { el.innerHTML = '<span class="cap-wait">⏳ Đang kiểm tra container còn xếp thêm được hàng không…</span>'; return; }
+  if (cap.error) { el.innerHTML = ''; return; }
+  const rows = cap.caps.map((list, i) => list.length ? `<div class="cap-row"><b>📦 Cont #${i + 1} (${esc(shortName(specOf(R.containers[i])))})</b> còn xếp thêm được: `
+    + list.map(o => `<span class="cap-it">${esc(R.items[o.t]?.name || '#' + (o.t + 1))}: <b>${o.more ? '≥ ' : ''}${fmt(o.n)}</b> kiện</span>`).join(' · ') + '</div>' : '').filter(Boolean);
+  el.innerHTML = rows.length
+    ? `<div class="cap-head">➕ Container còn chỗ — có thể xếp thêm:</div>${rows.join('')}<small>Số kiện tính riêng cho từng mặt hàng (chỉ thêm 1 mặt hàng đó, không cộng dồn các mặt hàng), giữ nguyên các kiện đã xếp.</small>`
+    : '<span class="cap-full">✔ Các container đã đầy — không xếp thêm được kiện nào trong danh sách.</span>';
+}
+function showCapacity(R) {
+  const sig = capSig(R);
+  if (R._cap && R._cap.sig === sig) return renderCapacity(R);
+  renderCapacity(R);
+  clearTimeout(capTimer); capWorker?.terminate(); capWorker = null;
+  capTimer = setTimeout(() => {
+    const w = capWorker = new Worker('worker.js', { type: 'module' });
+    const done = data => { w.terminate(); if (capWorker === w) capWorker = null; if (result !== R) return;
+      R._cap = data?.ok ? { sig, caps: data.caps } : { sig, error: true }; renderCapacity(R); };
+    w.onmessage = e => done(e.data);
+    w.onerror = e => { console.warn(e.message); done(null); };
+    w.postMessage({ mode: 'capacity', items: R.items, cap: CAP_MAX,
+      opt: { minSupport: (project.opt.support || 75) / 100 },
+      conts: R.containers.map(c => ({ spec: specOf(c), boxes: c.boxes.map(b => ({ x: b.x, y: b.y, z: b.z, l: b.l, w: b.w, h: b.h, t: b.t, step: b.step })) })) });
+  }, 300);
 }
 
 /* ================== Gợi ý & cảnh báo sau khi xếp ================== */

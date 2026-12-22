@@ -195,6 +195,12 @@ body.hsplitting #viewer { pointer-events: none; }
 .summary .big { font-size: 18px; font-weight: 700; }
 .summary .alert { background: #fdeeee; border: 1px solid #f3c2c2; color: #9c2b2b; border-radius: 6px; padding: 6px 8px; margin-top: 6px; }
 .summary .good { color: var(--ok); font-weight: 600; }
+.summary .cap-info:not(:empty) { background: #eef6ff; border: 1px solid #c4dcf5; color: #1d4f80; border-radius: 6px; padding: 6px 8px; margin-top: 6px; }
+.summary .cap-head { font-weight: 600; }
+.summary .cap-row { margin-top: 3px; }
+.summary .cap-it { white-space: nowrap; }
+.summary .cap-wait { color: #6b7a8c; font-style: italic; }
+.summary .cap-full { color: var(--ok); }
 .legend { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
 .legend div { display: flex; align-items: center; gap: 6px; }
 .legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; border: 1px solid rgba(0,0,0,.2); }

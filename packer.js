@@ -146,7 +146,7 @@ function packOne(units, C, opt, initial = []) {
         best = { score, b, sup };
       }
     }
-    if (!best) { left.push(u); continue; }
+    if (!best) { left.push(u); if (opt.stopOnFail) break; continue; } // stopOnFail: các kiện giống hệt nhau → 1 kiện không vừa thì kiện sau cũng không
     const b = Object.assign(best.b, { unit: u, loadOn: 0, step: boxes.length + 1 - nBlocks });
     for (const s of best.sup) s.box.loadOn += s.share;
     boxes.push(b);

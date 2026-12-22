@@ -1,4 +1,4 @@
-import { plan, palletize, orientations } from './packer.js';
+import { plan, palletize, orientations, gapOf } from './packer.js';
 
 const PAL_COLOR = '#b08350';
 
@@ -7,11 +7,39 @@ self.onmessage = e => {
   try {
     if (mode === 'palApply') return self.postMessage(planFromPallets(items, fleet || container, opt, pallets));
     if (mode === 'palFill') return self.postMessage(fillPallets(items, opt, pallets));
+    if (mode === 'capacity') return self.postMessage(capacity(items, opt, e.data.conts, e.data.cap));
     self.postMessage(solve(items, container, fleet, opt, fixed || []));
   } catch (err) {
     self.postMessage({ ok: false, error: String(err && err.stack || err) });
   }
 };
+
+/** Đã xếp hết hàng: với từng container, mỗi mặt hàng (tính riêng, không cộng dồn) còn xếp thêm được bao nhiêu kiện
+ *  vào chỗ trống, giữ nguyên các kiện đang có. conts = [{ spec, boxes: [{ x, y, z, l, w, h, t }] }]
+ *  Trả về { ok, caps: [[{ t, n, more }]] } — more = đạt giới hạn tính (cap) nên có thể còn nhiều hơn */
+function capacity(items, opt, conts, cap = 999) {
+  const types = items.map((it, t) => t).filter(t => !items[t].pallet && (+items[t].qty || 0) > 0 && items[t].l > 0 && items[t].w > 0 && items[t].h > 0);
+  const caps = conts.map(c => {
+    const C = c.spec, cnt = items.map(() => 0);
+    let kg = 0, vol = 0;
+    for (const b of c.boxes) { cnt[b.t]++; kg += +items[b.t]?.weight || 0; vol += b.l * b.w * b.h; }
+    const gp = gapOf(C) || { front: 0, side: 0, door: 0, top: 0 };
+    const freeVol = (C.l - gp.front - gp.door) * (C.w - 2 * gp.side) * (C.h - gp.top) - vol;
+    const freeKg = (C.maxWeight || C.kg || Infinity) - kg;
+    const out = [];
+    for (const t of types) {
+      const it = items[t], wt = +it.weight || 0;
+      const ub = Math.min(cap, Math.floor(freeVol / (it.l * it.w * it.h) + 1e-9), wt > 0 ? Math.floor(freeKg / wt + 1e-9) : cap);
+      if (!(ub >= 1)) continue;
+      const its = items.map((x, k) => ({ ...x, qty: cnt[k] + (k === t ? ub : 0) }));
+      const r = plan(its, [{ spec: C, qty: null }], { ...opt, pallet: null, strategy: 'volume', maxContainers: 1, stopOnFail: true }, [{ spec: C, boxes: c.boxes }]);
+      const n = (r.containers[0]?.boxes || []).filter(b => b.unit.typeIndex === t).length - cnt[t];
+      if (n > 0) out.push({ t, n, more: n >= cap });
+    }
+    return out.sort((a, b) => b.n - a.n);
+  });
+  return { ok: true, caps };
+}
 
 /** Một lần xếp với danh sách kiện `its` (có / không pallet) → kết quả gửi về giao diện */
 function runOnce(its, container, fleet, opt, fixed) {
