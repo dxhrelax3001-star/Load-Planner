@@ -177,29 +177,40 @@ export function compact(boxes, C, opt = {}) {
       const order = [...boxes].sort((a, b) => a[ax] - b[ax]);
       for (const b of order) {
         if (b[ax] - low[ax] < 1) continue;
-        // Nhóm dịch: -z chỉ 1 kiện (không rút kiện đang đỡ chồng); -x / -y đẩy cả chồng = kiện + mọi kiện nằm trên nó (bắc cầu)
-        let grp = [b];
-        if (ax === 'z') { if (boxes.some(a => a !== b && on(a, b))) continue; }
-        else for (let i = 0; i < grp.length; i++) for (const a of boxes) if (!grp.includes(a) && on(a, grp[i])) grp.push(a);
-        if (grp.length > 60) continue;
-        // khoảng dịch = tới vật cản gần nhất (kiện ngoài nhóm + gù / thanh cửa) của bất kỳ kiện nào trong nhóm
-        let s = Infinity;
-        for (const g of grp) {
-          let t = low[ax];
-          for (const o of boxes.concat(blocks)) {
-            if (grp.includes(o) || o[ax] + o[d] > g[ax] + EPS) continue;
-            if (overlap1(g[p], g[p] + g[DIM[p]], o[p], o[p] + o[DIM[p]]) && overlap1(g[q], g[q] + g[DIM[q]], o[q], o[q] + o[DIM[q]])) t = Math.max(t, o[ax] + o[d]);
-          }
-          s = Math.min(s, g[ax] - t);
+        const above = boxes.filter(a => a !== b && on(a, b));
+        if (ax === 'z' && above.length) continue; // -z: không rút kiện đang đỡ chồng phía trên
+        // Nhóm thử dịch (-x / -y), lần lượt: cả chồng (kiện + mọi kiện nằm trên, bắc cầu) → phần chồng chỉ tựa trên nó → riêng kiện đó
+        const cands = [];
+        if (ax !== 'z' && above.length) {
+          const all = [b], dep = [b];
+          for (let i = 0; i < all.length; i++) for (const a of boxes) if (!all.includes(a) && on(a, all[i])) all.push(a);
+          for (let i = 0; i < dep.length; i++) for (const a of boxes) if (!dep.includes(a) && on(a, dep[i]) && boxes.every(o => o === a || !on(a, o) || dep.includes(o))) dep.push(a);
+          if (all.length <= 60) cands.push(all);
+          if (dep.length < all.length && dep.length > 1) cands.push(dep);
         }
-        if (!(s >= 1)) continue;
-        grp.forEach(g => { g[ax] -= s; });
-        if (useLoad) computeLoads(boxes.filter(o => o !== b)); // tải đè cho phép chỉ cần khi có kiện giới hạn tải
-        // mọi kiện trong nhóm vẫn đủ đỡ (kiện trên cùng chồng có thể còn tựa lên kiện ngoài nhóm), kiện ngoài nhóm không bị ảnh hưởng
-        let ok = true;
-        for (const g of grp) if (ok) ok = !!supportOf(g, boxes.filter(o => o !== g), minSupport, g.unit);
-        if (!ok) { grp.forEach(g => { g[ax] += s; }); continue; }
-        moved++;
+        cands.push([b]);
+        for (const grp of cands) {
+          // khoảng dịch = tới vật cản gần nhất (kiện ngoài nhóm + gù / thanh cửa) của bất kỳ kiện nào trong nhóm
+          let s = Infinity;
+          for (const g of grp) {
+            let t = low[ax];
+            for (const o of boxes.concat(blocks)) {
+              if (grp.includes(o) || o[ax] + o[d] > g[ax] + EPS) continue;
+              if (overlap1(g[p], g[p] + g[DIM[p]], o[p], o[p] + o[DIM[p]]) && overlap1(g[q], g[q] + g[DIM[q]], o[q], o[q] + o[DIM[q]])) t = Math.max(t, o[ax] + o[d]);
+            }
+            s = Math.min(s, g[ax] - t);
+          }
+          if (!(s >= 1)) continue;
+          // kiện trong nhóm + kiện đang đè lên nhóm (không dịch theo) đều phải còn đủ đỡ sau khi dịch
+          const chk = grp.concat(boxes.filter(a => !grp.includes(a) && grp.some(g => on(a, g))));
+          grp.forEach(g => { g[ax] -= s; });
+          if (useLoad) computeLoads(boxes.filter(o => o !== b)); // tải đè cho phép chỉ cần khi có kiện giới hạn tải
+          let ok = true;
+          for (const g of chk) if (ok) ok = !!supportOf(g, boxes.filter(o => o !== g), minSupport, g.unit);
+          if (!ok) { grp.forEach(g => { g[ax] += s; }); continue; }
+          moved++;
+          break;
+        }
       }
     }
     // Kiện (cả chồng) còn hở phía sau mà không lùi được (lùi thì thiếu đỡ) → đẩy tới cho sát kiện kế bên phía trước / bên phải
