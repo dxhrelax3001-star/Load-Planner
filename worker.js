@@ -62,6 +62,7 @@ function solve(items, container, fleet, opt, fixed) {
   items.forEach((it, t) => { const k = String(it.set || '').trim(); if (k && (+it.qty || 0) > 0) { if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t); } });
   const per = t => Math.max(1, Math.floor(+items[t].per || 1));
   if (!groups.size) return runOnce(items, container, fleet, opt, fixed);
+  const opt0 = opt; opt = { ...opt, compact: false }; // dò số set: chưa dồn kiện (nhanh); dồn ở lần xếp cuối
 
   const placedOf = r => { const c = {}; r.containers.forEach(ct => ct.boxes.forEach(b => { if (b.t < items.length) c[b.t] = (c[b.t] || 0) + 1; })); return c; };
   const fullSets = (c, ts) => Math.min(...ts.map(t => Math.floor((c[t] || 0) / per(t))));
@@ -88,6 +89,7 @@ function solve(items, container, fleet, opt, fixed) {
       if (ok(r2, t2)) { lo = mid; tgt = t2; r = r2; } else hi = mid - 1;
     }
   }
+  if (opt0.compact !== false) { const rc = runOnce(build(tgt), container, fleet, opt0, fixed); if (ok(rc, tgt)) r = rc; }
   // Kiện đã đặt đúng theo set; phần SL lẻ / set không xếp trọn được tính là chưa xếp
   const c = placedOf(r), unplaced = { ...r.unplaced };
   for (const ts of groups.values()) ts.forEach(t => { const u = Math.max(0, items[t].qty - (c[t] || 0)); if (u) unplaced[t] = u; else delete unplaced[t]; });
