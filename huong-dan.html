@@ -142,6 +142,7 @@
   <h2>3. Giao diện</h2>
   <table>
     <tr><th style="width:26%">Khu vực</th><th>Chức năng</th></tr>
+    <tr><td>Hàng tab</td><td>Các dự án / phương án đang mở song song (giống tab Chrome) · ⧉ Nhân bản · 📊 So sánh — xem mục 4.</td></tr>
     <tr><td>Thanh trên cùng</td><td>Mới, Mở, Lưu, 🕘 Khôi phục dự án · Nhập Excel, File mẫu · Xuất Excel, Xuất PDF, In. Màn hình hẹp (hoặc Windows đặt tỷ lệ hiển thị 125–200%) chỉ hiện biểu tượng — rê chuột lên nút để xem tên.</td></tr>
     <tr><td>Cột trái — Container</td><td>Danh sách loại cont / xe dùng để xếp, số lượng từng loại, tuỳ chọn thuật toán.</td></tr>
     <tr><td>Cột trái — Kiện hàng</td><td>Bảng kiện hàng, bảng màu, nút <b>⚡ Xếp tự động</b>.</td></tr>
@@ -161,11 +162,22 @@
   <h2>4. Dự án: mới, mở, lưu</h2>
   <p><b>Tên dự án:</b> nhập ở ô <span class="t">📁 Dự án</span> trên thanh trên cùng. Tên này dùng làm tên file khi lưu, tiêu đề báo cáo Excel / In, dòng <b>Project</b> và chân trang <b>Source</b> của PDF, và là giá trị mặc định của ô Report khi xuất PDF.</p>
   <ul>
-    <li><span class="t">🗋 Mới</span>: tạo dự án trống (xoá danh sách kiện hiện tại — hãy lưu trước nếu cần).</li>
+    <li><span class="t">🗋 Mới</span>: mở <b>tab mới</b> với dự án trống (giữ loại container và tuỳ chọn thuật toán). Dự án đang làm vẫn nằm nguyên ở tab cũ.</li>
     <li><span class="t">💾 Lưu</span>: đặt tên và tải file dự án <code>.json</code> về máy (gồm cont, kiện hàng và cả phương án đã chỉnh tay).</li>
-    <li><span class="t">📂 Mở</span>: mở lại file <code>.json</code> đã lưu. File hỏng / không đúng mẫu sẽ báo lỗi và <b>giữ nguyên</b> dự án đang mở.</li>
+    <li><span class="t">📂 Mở</span>: mở lại file <code>.json</code> đã lưu. Tab đang mở còn trống thì mở thẳng vào đó, còn không thì mở ở <b>tab mới</b>. File hỏng / không đúng mẫu sẽ báo lỗi và <b>giữ nguyên</b> dự án đang mở.</li>
     <li><span class="t">🕘 Khôi phục</span>: lấy lại 1 trong 5 bản <b>sao lưu tự động</b> gần nhất. Máy tự sao lưu trước khi bấm Mới / Mở / Khôi phục / Nhập Excel kiểu thay thế, và 10 phút một lần khi đang sửa. Bản sao lưu chỉ nằm trên máy (trình duyệt) đó.</li>
   </ul>
+  <h3>Tab phương án — làm nhiều phương án song song</h3>
+  <p>Ngay dưới thanh trên cùng là <b>hàng tab</b>, giống tab của Chrome. Mỗi tab là một dự án / phương án riêng, gồm danh sách kiện, loại cont, tuỳ chọn và phương án xếp (cả phần đã chỉnh tay). Mỗi tab hiện tên dự án và tóm tắt, ví dụ <i>314/320 kiện · 1×40HC</i>.</p>
+  <ul>
+    <li>Bấm vào tab để chuyển sang. Phương án ở tab kia được giữ nguyên.</li>
+    <li><span class="t">⧉ Nhân bản</span>: chép tab đang mở (cùng danh sách kiện và phương án) sang tab mới, tên thêm "(2)", "(3)"… Dùng để <b>thử cách xếp khác trên cùng loại cont</b>, ví dụ đổi % đỡ, chiến lược, bật Tìm kỹ hoặc xếp tay, mà không mất phương án cũ.</li>
+    <li><span class="t">＋</span>: tab mới với dự án trống (giống nút 🗋 Mới).</li>
+    <li><span class="t">📊 So sánh</span> (có từ 2 tab): bảng so sánh các tab gồm container, số kiện đã xếp / chưa xếp, thể tích hàng, % đầy, tải và số khe hở &gt; 2 cm. Ô tô xanh là tốt nhất. Bấm 1 dòng để mở tab đó.</li>
+    <li>Nhấp đúp vào tab đang mở để đổi tên (con trỏ nhảy lên ô 📁 Dự án).</li>
+    <li><b>✕</b> trên tab: đóng tab. Tab có dữ liệu sẽ hỏi lại, và máy lưu 1 bản vào 🕘 Khôi phục trước khi đóng.</li>
+  </ul>
+  <p>Tất cả các tab tự lưu trong trình duyệt, tải lại trang vẫn còn. Nhiều tab có phương án lớn chiếm nhiều bộ nhớ trình duyệt, nên các phương án quan trọng hãy 💾 Lưu ra file và đóng bớt tab không dùng.</p>
   <div class="box tip"><b>Tự lưu</b>Mọi thay đổi được tự lưu trong trình duyệt — đóng tab rồi mở lại vẫn còn. Nhưng xoá dữ liệu trình duyệt hoặc đổi máy / trình duyệt khác thì sẽ mất, nên lưu file <code>.json</code> cho các lô hàng quan trọng.</div>
 </section>
 

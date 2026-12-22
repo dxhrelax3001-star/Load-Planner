@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { orientations, canPlace, computeLoads, cornerBlocks, gapOf } from './packer.js';
+import { orientations, canPlace, computeLoads, cornerBlocks, gapOf, gapCount } from './packer.js';
 import { exportPdf, exportPalletPdf, palletsOf, loadScript } from './pdf.js';
 const needXLSX = () => loadScript('vendor/xlsx.full.min.js'); // SheetJS 0.18.5 — chỉ tải khi Nhập / Xuất Excel
 
@@ -109,6 +109,7 @@ function save() {
     if (!save.failed) toast('⚠ Không lưu được vào trình duyệt (bộ nhớ đầy hoặc bị chặn). Hãy bấm 💾 Lưu để lưu dự án ra file .json.', 8000);
     save.failed = true;
   }
+  try { syncTab(); } catch (e) { console.warn(e); }
 }
 function load() { try { return JSON.parse(localStorage.getItem(STORE)); } catch { return null; } }
 function download(name, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
@@ -626,12 +627,7 @@ $('#btnRestore').onclick = () => {
     catch (err) { toast('Không khôi phục được: ' + err.message, 5000); }
   };
 };
-$('#btnNew').onclick = () => {
-  if (!confirm('Tạo dự án mới? Danh sách kiện hiện tại sẽ bị xoá (đã tự sao lưu — lấy lại được bằng nút 🕘 Khôi phục).')) return;
-  backupNow('trước khi tạo dự án mới');
-  project = { ...sample(), name: 'Dự án mới', items: [], palette: project.palette };
-  save(); initContainer(); renderItems(); clearResult();
-};
+$('#btnNew').onclick = () => newTab({ ...sample(), name: 'Dự án mới', items: [], palette: project.palette, fleet: JSON.parse(JSON.stringify(project.fleet || [])), container: { ...project.container }, opt: { ...project.opt } }, false);
 $('#btnSave').onclick = () => {
   const name = prompt('Tên file dự án:', project.name || 'Du-an-xep-hang'); if (!name) return;
   project.name = name; save(); $('#projName').value = name;
@@ -642,9 +638,147 @@ $('#fileOpen').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   let p;
   try { p = JSON.parse(await f.text()); } catch { return toast('File không đọc được — không phải file dự án .json của Load Planner.', 5000); }
+  const err = checkProject(p); if (err) return toast(`File dự án không hợp lệ (${err}) — dự án đang mở được giữ nguyên.`, 6000);
+  if (!p.name) p.name = f.name.replace(/\.json$/i, '');
+  // dự án đang mở còn trống → mở thẳng vào tab này; có dữ liệu → mở tab mới, không mất phương án đang làm
+  if (project.items?.length || project.plan) { newTab(p, false); return toast('Đã mở ' + f.name + ' trong tab mới'); }
   try { backupNow('trước khi mở file'); applyProject(p); toast('Đã mở ' + f.name); }
   catch (err) { toast(`File dự án không hợp lệ (${err.message}) — dự án đang mở được giữ nguyên.`, 6000); }
 };
+
+/* ---------- Tab phương án: nhiều dự án / phương án song song, giống tab Chrome ----------
+   Tab đang mở nằm ở khoá STORE như trước; các tab khác lưu ở 'loadplanner.tab.<id>'. Danh sách tab: TABS_KEY. */
+const TABS_KEY = 'loadplanner.tabs.v1', tabKey = id => 'loadplanner.tab.' + id;
+var ptabs = (() => { // var: save() có thể chạy trước dòng này
+  try { const t = JSON.parse(localStorage.getItem(TABS_KEY)); if (t?.list?.length && t.list.some(x => x.id === t.active)) return t; } catch {}
+  return { active: 't' + Date.now().toString(36), list: [] };
+})();
+if (!ptabs.list.length) ptabs.list.push({ id: ptabs.active, name: project.name || '' });
+const saveTabs = () => { try { localStorage.setItem(TABS_KEY, JSON.stringify(ptabs)); } catch {} };
+/** Số liệu tóm tắt của 1 dự án (dùng cho nhãn tab + bảng so sánh) */
+function projStats(p) {
+  const pl = p?.plan, total = (p?.items || []).reduce((s, it) => s + qtyOf(it), 0);
+  const st = { total, placed: 0, conts: 0, mix: '', vol: 0, cap: 0, kg: 0, gaps: 0 };
+  if (!pl?.containers?.length) return st;
+  const cnt = new Map();
+  for (const c of pl.containers) {
+    const sp = c.spec || pl.base || {};
+    st.conts++; st.placed += c.boxes.length; st.cap += (sp.l * sp.w * sp.h) / 1e9 || 0;
+    const nm = String(sp.name || '').replace(/^Cont(ainer)?\s*/i, '') || `${sp.l}×${sp.w}×${sp.h}`; cnt.set(nm, (cnt.get(nm) || 0) + 1);
+    for (const b of c.boxes) { st.vol += b.l * b.w * b.h / 1e9; st.kg += +pl.items?.[b.t]?.weight || 0; }
+    try { st.gaps += gapCount(c.boxes); } catch {}
+  }
+  st.mix = [...cnt].map(([n, k]) => `${k}×${n}`).join(' + ');
+  return st;
+}
+const tabInfo = p => { const s = projStats(p); return s.conts ? `${s.placed}/${s.total} kiện · ${s.mix}` : (s.total ? `${s.total} kiện · chưa xếp` : 'trống'); };
+/** Cập nhật tên + tóm tắt của tab đang mở (gọi sau mỗi lần lưu) */
+function syncTab() {
+  if (!ptabs) return;
+  const e = ptabs.list.find(x => x.id === ptabs.active); if (!e) return;
+  const name = project.name || '', info = tabInfo(project);
+  if (e.name === name && e.info === info) return;
+  e.name = name; e.info = info; saveTabs(); renderPTabs();
+}
+function renderPTabs() {
+  const bar = $('#ptabs'); if (!bar) return;
+  bar.innerHTML = ptabs.list.map((t, i) => `<span class="ptab ${t.id === ptabs.active ? 'active' : ''}" data-id="${t.id}" title="${esc(t.name || '(chưa đặt tên)')}\n${esc(t.info || '')}\nNhấp đúp: đổi tên">`
+    + `<b>${esc(t.name || 'Phương án ' + (i + 1))}</b><small>${esc(t.info || '')}</small>`
+    + (ptabs.list.length > 1 ? `<i class="ptab-x" data-close="${t.id}" title="Đóng tab này">✕</i>` : '') + '</span>').join('')
+    + `<button type="button" class="ptab-btn" data-new title="Tab mới — dự án trống (giữ loại container và tuỳ chọn)">＋</button>`
+    + `<button type="button" class="ptab-btn" data-dup title="Nhân bản tab đang mở (cùng danh sách kiện + phương án) để thử cách xếp khác">⧉ Nhân bản</button>`
+    + (ptabs.list.length > 1 ? `<button type="button" class="ptab-btn" data-cmp title="So sánh các tab: số kiện, thể tích, tải, khe hở">📊 So sánh</button>` : '');
+}
+/** Ghi dự án đang mở vào khoá riêng của tab (trước khi chuyển tab) */
+function stashActive() {
+  if (palEdit) exitPalEdit();
+  if (manual.on) toggleManual(false);
+  if (worker) { worker.terminate(); worker = null; $('#busy').hidden = true; $('#busyMsg').textContent = 'Đang tính toán…'; $('#btnRun').disabled = false; }
+  savePlan();
+  localStorage.setItem(tabKey(ptabs.active), JSON.stringify(project));
+  syncTab();
+}
+function openProject(p) {
+  project = { ...sample(), ...p }; syncPalette(); initContainer(); renderItems(); clearResult();
+  project.plan = p.plan || null; current = 0; loadPlan(); showEmptyCont(); save();
+}
+function switchTab(id) {
+  if (id === ptabs.active) return;
+  let p; try { p = JSON.parse(localStorage.getItem(tabKey(id))); } catch {}
+  if (!p || checkProject(p)) p = { ...sample(), name: ptabs.list.find(x => x.id === id)?.name || 'Dự án mới', items: [] };
+  try { stashActive(); } catch { return toast('⚠ Bộ nhớ trình duyệt đầy — không lưu được tab đang mở. Hãy 💾 Lưu ra file rồi đóng bớt tab.', 7000); }
+  ptabs.active = id; saveTabs();
+  try { localStorage.removeItem(tabKey(id)); } catch {}
+  openProject(p); renderPTabs();
+}
+/** Mở dự án p trong tab mới (ngay sau tab đang mở) */
+function newTab(p) {
+  try { stashActive(); } catch { return toast('⚠ Bộ nhớ trình duyệt đầy — không mở thêm tab được. Hãy 💾 Lưu ra file rồi đóng bớt tab.', 7000); }
+  const id = 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  const i = ptabs.list.findIndex(x => x.id === ptabs.active);
+  ptabs.list.splice(i + 1, 0, { id, name: p.name || '' });
+  ptabs.active = id; saveTabs();
+  openProject(p); renderPTabs();
+  requestAnimationFrame(() => $('#ptabs .ptab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+}
+function dupName(n) {
+  const base = String(n || 'Phương án').replace(/\s*\(\d+\)$/, '');
+  let k = 2; while (ptabs.list.some(t => t.name === `${base} (${k})`)) k++;
+  return `${base} (${k})`;
+}
+function closeTab(id) {
+  if (ptabs.list.length < 2) return;
+  const t = ptabs.list.find(x => x.id === id);
+  const p = id === ptabs.active ? project : (() => { try { return JSON.parse(localStorage.getItem(tabKey(id))); } catch { return null; } })();
+  if ((p?.items?.length || p?.plan) && !confirm(`Đóng tab "${t?.name || 'Phương án'}"? Dự án / phương án trong tab này sẽ bị xoá khỏi trình duyệt (có lưu 1 bản vào 🕘 Khôi phục).`)) return;
+  if (p?.items?.length) { const keep = project; project = p; backupNow('trước khi đóng tab'); project = keep; }
+  const i = ptabs.list.findIndex(x => x.id === id);
+  if (id === ptabs.active) {
+    const nx = ptabs.list[i + 1] || ptabs.list[i - 1];
+    let q; try { q = JSON.parse(localStorage.getItem(tabKey(nx.id))); } catch {}
+    if (!q || checkProject(q)) q = { ...sample(), name: nx.name || 'Dự án mới', items: [] };
+    if (palEdit) exitPalEdit();
+    if (manual.on) toggleManual(false);
+    ptabs.list.splice(i, 1); ptabs.active = nx.id; saveTabs();
+    try { localStorage.removeItem(tabKey(nx.id)); } catch {}
+    openProject(q);
+  } else { ptabs.list.splice(i, 1); saveTabs(); }
+  try { localStorage.removeItem(tabKey(id)); } catch {}
+  renderPTabs();
+}
+function compareTabs() {
+  try { savePlan(); } catch {}
+  const rows = ptabs.list.map((t, i) => {
+    let p = null;
+    if (t.id === ptabs.active) p = project; else try { p = JSON.parse(localStorage.getItem(tabKey(t.id))); } catch {}
+    return { t, i, s: projStats(p || {}) };
+  });
+  const best = (k, hi) => { const v = rows.filter(r => r.s.conts).map(r => r.s[k]); return v.length > 1 ? (hi ? Math.max(...v) : Math.min(...v)) : null; };
+  const bPlaced = best('placed', 1), bVol = best('vol', 1), bConts = best('conts', 0), bGaps = best('gaps', 0);
+  const mark = (v, b) => b != null && Math.abs(v - b) < 1e-9 ? ' class="cmp-best"' : '';
+  const d = document.createElement('dialog'); d.className = 'dlg dlg-wide dlg-cmp';
+  d.innerHTML = `<h3>📊 So sánh các phương án</h3><div class="dlg-sec"><table class="cmp-tbl"><thead><tr><th>Tab</th><th>Container</th><th>Đã xếp</th><th>Chưa xếp</th><th>Thể tích hàng</th><th>% đầy</th><th>Tải</th><th>Khe hở &gt;2 cm</th></tr></thead><tbody>`
+    + rows.map(({ t, i, s }) => `<tr data-id="${t.id}" class="${t.id === ptabs.active ? 'cur' : ''}" title="Bấm để mở tab này"><td><b>${esc(t.name || 'Phương án ' + (i + 1))}</b></td>`
+      + (s.conts ? `<td${mark(s.conts, bConts)}>${esc(s.mix)}</td><td${mark(s.placed, bPlaced)}>${fmt(s.placed)} / ${fmt(s.total)}</td><td>${fmt(Math.max(0, s.total - s.placed))}</td>`
+        + `<td${mark(s.vol, bVol)}>${fmt(s.vol, 2)} m³</td><td>${s.cap ? fmt(s.vol / s.cap * 100, 1) + '%' : '-'}</td><td>${fmt(s.kg)} kg</td><td${mark(s.gaps, bGaps)}>${fmt(s.gaps)}</td>`
+        : `<td colspan="7" class="muted">Chưa có phương án xếp (${fmt(s.total)} kiện)</td>`) + '</tr>').join('')
+    + `</tbody></table><small>Ô tô xanh = tốt nhất trong các tab (nhiều kiện / thể tích hơn, ít cont / khe hở hơn). Bấm 1 dòng để mở tab đó.</small></div><div class="dlg-btns"><button type="button" data-x>Đóng</button></div>`;
+  document.body.append(d); d.showModal();
+  d.addEventListener('close', () => d.remove());
+  d.onclick = e => {
+    if (e.target.closest('[data-x]')) return d.close();
+    const r = e.target.closest('tr[data-id]'); if (r) { d.close(); switchTab(r.dataset.id); }
+  };
+}
+$('#ptabs').onclick = e => {
+  const x = e.target.closest('[data-close]'); if (x) return closeTab(x.dataset.close);
+  if (e.target.closest('[data-new]')) return $('#btnNew').onclick();
+  if (e.target.closest('[data-dup]')) { savePlan(); const p = JSON.parse(JSON.stringify(project)); p.name = dupName(project.name); newTab(p); return toast('Đã nhân bản sang tab mới — thử cách xếp khác ở đây, tab cũ giữ nguyên.', 4000); }
+  if (e.target.closest('[data-cmp]')) return compareTabs();
+  const t = e.target.closest('.ptab[data-id]'); if (t) switchTab(t.dataset.id);
+};
+$('#ptabs').ondblclick = e => { if (e.target.closest('.ptab.active')) { const i = $('#projName'); i.focus(); i.select(); } };
+$('#projName').addEventListener('input', () => syncTab());
 
 /* ================== Tính toán ================== */
 let worker;
@@ -3021,6 +3155,7 @@ renderItems();
 resize();
 loadPlan();
 showEmptyCont();
+syncTab(); renderPTabs();
 window.__lpReady = true; // báo cho bộ kiểm tra khởi động (index.html) là app đã chạy xong
 /** Khôi phục phương án xếp đã lưu trong dự án */
 function loadPlan() {

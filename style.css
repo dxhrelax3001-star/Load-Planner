@@ -22,6 +22,25 @@ input:focus, select:focus { outline: 2px solid #bcd3fb; border-color: var(--pri)
 .pname input { flex: 1; min-width: 0; background: #22385a; border: 1px solid #2f4b75; color: #fff; border-radius: 6px; padding: 6px 10px; font: inherit; font-size: 14px; font-weight: 600; }
 .pname input::placeholder { color: #8ea3bf; font-weight: 400; }
 .pname input:focus { outline: none; border-color: #f9ab00; background: #1b2f4d; }
+/* Tab phương án (giống tab Chrome) */
+.ptabs { display: flex; align-items: flex-end; gap: 3px; padding: 5px 10px 0; background: #0e1b2c; overflow-x: auto; scrollbar-width: thin; flex: none; }
+.ptab { display: inline-flex; align-items: center; gap: 6px; max-width: 280px; min-width: 120px; padding: 5px 8px 5px 12px; border-radius: 8px 8px 0 0; background: #1d3150; color: #c9d6e6; cursor: pointer; user-select: none; white-space: nowrap; }
+.ptab:hover { background: #26406a; }
+.ptab b { overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.ptab small { color: #8ea3bf; overflow: hidden; text-overflow: ellipsis; }
+.ptab.active { background: var(--bg); color: var(--text); }
+.ptab.active small { color: #5f6b7a; }
+.ptab-x { font-style: normal; width: 18px; height: 18px; line-height: 18px; text-align: center; border-radius: 50%; font-size: 11px; flex: none; }
+.ptab-x:hover { background: rgba(127,127,127,.3); }
+.ptab-btn { flex: none; margin-bottom: 3px; background: transparent; border: 1px solid #2f4b75; color: #c9d6e6; border-radius: 6px; padding: 3px 9px; font-size: 12px; }
+.ptab-btn:hover { background: #26406a; }
+.dlg.dlg-cmp { width: min(1080px, 96vw); max-width: 96vw; }
+.cmp-tbl { border-collapse: collapse; width: 100%; margin-bottom: 8px; }
+.cmp-tbl th, .cmp-tbl td { border: 1px solid var(--line); padding: 5px 8px; text-align: right; white-space: nowrap; }
+.cmp-tbl th:first-child, .cmp-tbl td:first-child, .cmp-tbl td:nth-child(2) { text-align: left; }
+.cmp-tbl tbody tr { cursor: pointer; } .cmp-tbl tbody tr:hover { background: #f3f7fd; }
+.cmp-tbl tr.cur td:first-child { box-shadow: inset 3px 0 0 var(--pri); }
+.cmp-tbl td.cmp-best { background: #e3f4e6; color: #17652b; font-weight: 600; }
 .actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .actions button { background: #22385a; border-color: #2f4b75; color: #fff; }
 .actions button:hover { background: #2d4a75; }
@@ -220,7 +239,7 @@ body.hsplitting #viewer { pointer-events: none; }
 @media print {
   @page { size: A4 landscape; margin: 10mm; }
   body { display: block; background: #fff; }
-  .topbar, .layout, .toast { display: none !important; }
+  .topbar, .ptabs, .layout, .toast { display: none !important; }
   .report { display: block; font-size: 11px; }
   .report h1 { font-size: 18px; margin: 0 0 4px; }
   .report h2 { font-size: 14px; margin: 14px 0 6px; border-bottom: 2px solid #14243a; padding-bottom: 3px; }
