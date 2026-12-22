@@ -790,9 +790,9 @@ function showResult() {
     <div><span class="big">${R.containers.length}</span> container: ${esc(mixText(R))}</div>
     <div>Đã xếp <b>${fmt(placed)}</b> / ${fmt(R.totalUnits)} kiện · ${fmt(totalVol, 2)} m³ · ${fmt(R.ms / 1000, 1)} s · chiến lược: ${esc(R.strategy || '-')}</div>
     ${unpl.length ? `<div class="alert">⚠ Chưa xếp được ${fmt(unpl.reduce((s, [, n]) => s + n, 0))} kiện${pctOf(unpl.reduce((s, [, n]) => s + n, 0), R.totalUnits, ' tổng số kiện')}:<br>${unpl.map(([t, n]) => `• ${esc(R.items[t].name)}: ${n}${R.items[t].qty ? ` / ${fmt(R.items[t].qty)}` : ''}${pctOf(n, R.items[t].qty, '')}`).join('<br>')}<br><small>Do kiện quá khổ, vượt tải trọng, hoặc đã đạt số container tối đa.</small></div>` : '<div class="good">✔ Đã xếp hết toàn bộ kiện hàng.</div>'}`;
-  if (!unpl.length && !R.palEdit && placed) $('#summary').insertAdjacentHTML('beforeend', '<div id="capInfo" class="cap-info"></div>');
+  if (!R.palEdit && placed) $('#summary').insertAdjacentHTML('beforeend', '<div id="capInfo" class="cap-info"></div>');
   $('#summary').insertAdjacentHTML('beforeend', tipsHtml());
-  if (!unpl.length && !R.palEdit && placed) showCapacity(R);
+  if (!R.palEdit && placed) showCapacity(R);
   renderLegend();
   buildScene();
   if (manual.on) renderManual();
@@ -814,7 +814,7 @@ function renderCapacity(R) {
     + list.map(o => `<span class="cap-it">${esc(R.items[o.t]?.name || '#' + (o.t + 1))}: <b>${o.more ? '≥ ' : ''}${fmt(o.n)}</b> kiện</span>`).join(' · ') + '</div>' : '').filter(Boolean);
   el.innerHTML = rows.length
     ? `<div class="cap-head">➕ Container còn chỗ — có thể xếp thêm:</div>${rows.join('')}<small>Số kiện tính riêng cho từng mặt hàng (chỉ thêm 1 mặt hàng đó, không cộng dồn các mặt hàng), giữ nguyên các kiện đã xếp.</small>`
-    : '<span class="cap-full">✔ Các container đã đầy — không xếp thêm được kiện nào trong danh sách.</span>';
+    : '<span class="cap-full">■ Các container đã đầy — không xếp thêm được kiện nào trong danh sách (chỗ trống còn lại quá hẹp hoặc không đủ đỡ).</span>';
 }
 function showCapacity(R) {
   const sig = capSig(R);
