@@ -55,6 +55,12 @@ function collides(b, boxes) {
 }
 
 /** Kiểm tra đỡ bên dưới: trả về danh sách {box, area} hoặc null nếu không đủ đỡ */
+/** Quy tắc "kiện nhỏ ở trên" (unit.smallOnTop): kiện trên không được to hơn (thể tích) hoặc nặng hơn kiện đỡ nó quá 20% */
+const SOT_TOL = 1.2;
+export function bigOnSmall(unit, o) {
+  if (!unit.smallOnTop || unit.pallet || o.pallet) return false;
+  return unit.weight > o.weight * SOT_TOL + 0.5 || unit.l * unit.w * unit.h > o.l * o.w * o.h * SOT_TOL;
+}
 function supportOf(b, boxes, minSupport, unit) {
   if (b.z < EPS) return [];
   if (unit.floorOnly) return null;
@@ -68,6 +74,7 @@ function supportOf(b, boxes, minSupport, unit) {
     if (dx <= EPS || dy <= EPS) continue;
     if (!o.unit.stackable) return null; // không được đè lên kiện cấm xếp chồng
     if (o.unit.acceptOnly != null && unit.stackGroup !== o.unit.acceptOnly) return null; // pallet "chỉ cho chồng cùng nhóm"
+    if (bigOnSmall(unit, o.unit)) return null; // kiện to / nặng hơn không đè lên kiện nhỏ / nhẹ hơn
     const a = dx * dy;
     area += a;
     sup.push({ box: o, area: a });
@@ -431,6 +438,9 @@ export function canPlace(b, unit, boxes, C, minSupport) {
   if (!C.noCorners && collides(b, cornerBlocks(C))) return 'Vướng gù / thanh cửa container';
   if (collides(b, boxes)) return 'Chồng lấn kiện khác';
   if (b.z > EPS && unit.floorOnly) return 'Kiện này chỉ được đặt trên sàn';
+  if (b.z > EPS && unit.smallOnTop) for (const o of boxes)
+    if (Math.abs(o.z + o.h - b.z) <= EPS && Math.min(b.x + b.l, o.x + o.l) - Math.max(b.x, o.x) > EPS && Math.min(b.y + b.w, o.y + o.w) - Math.max(b.y, o.y) > EPS && bigOnSmall(unit, o.unit))
+      return `Kiện to / nặng hơn đè lên kiện nhỏ / nhẹ hơn (${o.unit.name || 'kiện dưới'})`;
   if (!supportOf(b, boxes, minSupport, unit)) return 'Không đủ đỡ bên dưới, hoặc kiện dưới không cho xếp chồng / quá tải';
   return null;
 }

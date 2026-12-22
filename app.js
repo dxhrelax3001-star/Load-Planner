@@ -172,6 +172,8 @@ function initContainer() {
   $('#oStrategy').onchange = e => { o.strategy = e.target.value; save(); markStale('tuỳ chọn'); };
   const deepUi = () => { $('#oDeep').checked = !!o.deep; $('#deepState').textContent = o.deep ? ' · 🔍 tìm kỹ' : ''; };
   deepUi();
+  $('#oSmallTop').checked = o.smallOnTop !== false;
+  $('#oSmallTop').onchange = e => { o.smallOnTop = e.target.checked; save(); markStale('tuỳ chọn'); };
   $('#oDeep').onchange = e => { o.deep = e.target.checked; deepUi(); save(); markStale('tuỳ chọn'); };
   $('#oMaxC').oninput = e => { o.maxC = +e.target.value; save(); markStale('tuỳ chọn'); };
   // Chừa khoảng trống trong cont
@@ -782,7 +784,7 @@ $('#projName').addEventListener('input', () => syncTab());
 
 /* ================== Tính toán ================== */
 let worker;
-const normItems = () => project.items.map(it => ({ ...it, l: +it.l, w: +it.w, h: +it.h, weight: +it.weight || 0, qty: qtyOf(it), maxLoad: +it.maxLoad || 0, priority: +it.priority || 1, perPal: +it.perPal > 0 ? Math.floor(+it.perPal) : 0 }));
+const normItems = () => project.items.map(it => ({ ...it, smallOnTop: project.opt.smallOnTop !== false, l: +it.l, w: +it.w, h: +it.h, weight: +it.weight || 0, qty: qtyOf(it), maxLoad: +it.maxLoad || 0, priority: +it.priority || 1, perPal: +it.perPal > 0 ? Math.floor(+it.perPal) : 0 }));
 const contInfo = () => { ensureFleet(); return specOfRow(project.fleet[0], 0); };
 const fleetRows = () => { ensureFleet(); return project.fleet.map((r, k) => ({ spec: specOfRow(r, k), qty: r.qty > 0 ? r.qty : null })); };
 /** Kích thước / tải của 1 container trong phương án (mỗi container có thể là loại khác nhau) */
