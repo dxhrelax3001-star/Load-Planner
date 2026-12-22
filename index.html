@@ -96,7 +96,7 @@
         <span id="gapState" hidden></span>
       </div>
       <details class="opts">
-        <summary>⚙️ Tuỳ chọn thuật toán</summary>
+        <summary>⚙️ Tuỳ chọn thuật toán<span id="deepState" class="muted"></span></summary>
         <div class="grid-c">
           <label>Diện tích đỡ tối thiểu (%)<input type="number" id="oSupport" min="10" max="100" value="50"></label>
           <label>Chiến lược sắp xếp
@@ -110,6 +110,7 @@
             </select>
           </label>
           <label>Số container tối đa<input type="number" id="oMaxC" min="1" max="200" value="50"></label>
+          <label class="chk" title="Thử thêm hàng trăm thứ tự xếp / cách chọn chỗ đặt rồi chọn phương án chở được nhiều nhất, ít khe hở nhất. Chậm hơn: khoảng 10–30 giây."><input type="checkbox" id="oDeep"> 🔍 Tìm kỹ <small>(chậm hơn, 10–30 s)</small></label>
         </div>
       </details>
       <details class="opts" id="palBox">
@@ -208,7 +209,7 @@
         <button id="staleGo" class="small primary" title="Tính lại phương án theo dữ liệu mới">⚡ Cập nhật</button>
         <button id="staleLater" class="small" title="Ẩn thông báo, giữ phương án hiện tại">Để sau</button>
       </div>
-      <div id="busy" class="busy" hidden><div class="spin"></div>Đang tính toán…</div>
+      <div id="busy" class="busy" hidden><div class="spin"></div><span id="busyMsg">Đang tính toán…</span></div>
       <div id="tip" class="tip" hidden></div>
       <div id="stats" class="stats" hidden></div>
       <div id="mPrev" class="m-prev" hidden>

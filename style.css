@@ -435,3 +435,4 @@ body.pal-edit .pal-edit-btn { background: #8a5a1f; color: #fff; border-color: #8
 .gap-row input[type=number] { width: 60px !important; min-width: 0; padding: 3px 5px; }
 #items th.usecol { cursor: pointer; width: 22px; }
 #items tr.off input.name { text-decoration: line-through; }
+.opts summary .muted { color: var(--muted); font-weight: 400; }

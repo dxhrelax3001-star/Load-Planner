@@ -169,6 +169,9 @@ function initContainer() {
   $('#oSupport').value = o.support; $('#oStrategy').value = o.strategy; $('#oMaxC').value = o.maxC;
   $('#oSupport').oninput = e => { o.support = +e.target.value; save(); markStale('tuỳ chọn'); };
   $('#oStrategy').onchange = e => { o.strategy = e.target.value; save(); markStale('tuỳ chọn'); };
+  const deepUi = () => { $('#oDeep').checked = !!o.deep; $('#deepState').textContent = o.deep ? ' · 🔍 tìm kỹ' : ''; };
+  deepUi();
+  $('#oDeep').onchange = e => { o.deep = e.target.checked; deepUi(); save(); markStale('tuỳ chọn'); };
   $('#oMaxC').oninput = e => { o.maxC = +e.target.value; save(); markStale('tuỳ chọn'); };
   // Chừa khoảng trống trong cont
   const GF = { gFront: 'front', gSide: 'side', gDoor: 'door', gTop: 'top' };
@@ -680,6 +683,7 @@ function runPlan(fixed) {
   const items = fixed ? result.items : normItems();
   const cinfo = fixed ? result.base : fleet[0].spec;
   if (!items.some(it => it.qty > 0)) return fail(!fixed && project.items.some(it => !it.off) === false && project.items.length ? 'Chưa tích chọn kiện nào ở cột ✓ trong bảng kiện.' : 'Chưa có kiện hàng nào.');
+  $('#busyMsg').textContent = project.opt.deep ? '🔍 Tìm kỹ — đang thử các phương án…' : 'Đang tính toán…';
   $('#busy').hidden = false; $('#btnRun').disabled = true;
   worker?.terminate();
   worker = new Worker('worker.js', { type: 'module' });
@@ -687,7 +691,8 @@ function runPlan(fixed) {
   let done;
   const promise = new Promise(r => { done = r; });
   worker.onmessage = e => {
-    $('#busy').hidden = true; $('#btnRun').disabled = false; worker.terminate(); worker = null;
+    if (e.data.progress) { $('#busyMsg').textContent = e.data.progress; return; } // Tìm kỹ: tiến độ
+    $('#busy').hidden = true; $('#busyMsg').textContent = 'Đang tính toán…'; $('#btnRun').disabled = false; worker.terminate(); worker = null;
     if (!e.data.ok) { console.error(e.data.error); toast('Lỗi tính toán: ' + e.data.error.split('\n')[0], 5000); return done({ ok: false, error: e.data.error.split('\n')[0] }); }
     if (e.data.setInfo?.length) toast('📦 Xếp trọn set: ' + e.data.setInfo.map(s => `${s.set} ${s.got}/${s.want} set`).join(' · '), 6000);
     if (fixed) pushUndo();
@@ -703,6 +708,7 @@ function runPlan(fixed) {
   worker.onerror = e => { $('#busy').hidden = true; $('#btnRun').disabled = false; toast('Lỗi: ' + e.message, 5000); done({ ok: false, error: e.message }); };
   worker.postMessage({ items, fleet,
     opt: { minSupport: (project.opt.support || 50) / 100, strategy: project.opt.strategy, maxContainers: project.opt.maxC || 50,
+      deep: !!project.opt.deep, deepMs: 8000, deepTotal: 30000,
       pallet: !fixed && project.opt.pallet?.on && +project.opt.pallet.l > 0 && +project.opt.pallet.w > 0 ? project.opt.pallet : null },
     fixed: fixed ? result.containers.map(c => ({ spec: specOf(c), boxes: c.boxes.map(b => ({ x: b.x, y: b.y, z: b.z, l: b.l, w: b.w, h: b.h, t: b.t, step: b.step })) })) : [] });
   return promise;
@@ -826,7 +832,7 @@ function showCapacity(R) {
     const w = capWorker = new Worker('worker.js', { type: 'module' });
     const done = data => { w.terminate(); if (capWorker === w) capWorker = null; if (result !== R) return;
       R._cap = data?.ok ? { sig, caps: data.caps } : { sig, error: true }; renderCapacity(R); };
-    w.onmessage = e => done(e.data);
+    w.onmessage = e => { if (!e.data?.progress) done(e.data); };
     w.onerror = e => { console.warn(e.message); done(null); };
     w.postMessage({ mode: 'capacity', items: R.items, cap: CAP_MAX,
       opt: { minSupport: (project.opt.support || 50) / 100 },
@@ -1682,7 +1688,7 @@ function exitPalEdit() {
 function callWorker(msg) {
   return new Promise(res => {
     const w = new Worker('worker.js', { type: 'module' });
-    w.onmessage = e => { w.terminate(); res(e.data); };
+    w.onmessage = e => { if (e.data?.progress) return; w.terminate(); res(e.data); };
     w.onerror = e => { w.terminate(); res({ ok: false, error: e.message || 'Lỗi worker' }); };
     w.postMessage(msg);
   });

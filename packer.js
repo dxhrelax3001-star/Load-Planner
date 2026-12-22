@@ -137,7 +137,11 @@ function packOne(units, C, opt, initial = []) {
         if (p.x + l > usableL + EPS || p.y + w > usableW + EPS || p.z + h > usableH + EPS) continue;
         // Điểm số: ưu tiên lấp sâu vào trong (x nhỏ), thấp, sát vách trái.
         // opt.layer (xếp lên pallet): xếp theo lớp từ đáy lên — đỉnh kiện thấp nhất trước, phủ kín lớp dưới rồi mới lên lớp trên
-        const score = opt.layer ? (p.z + h) * 1e9 + p.z * 1e6 + (p.x + l) * 1e3 + p.y : (p.x + l) * 1e6 + p.z * 1e3 + p.y;
+        // opt.score (Tìm kỹ): 1 = theo điểm bắt đầu sâu nhất (x), 2 = lấp kín từng lớp từ sàn lên (z trước)
+        const score = opt.layer ? (p.z + h) * 1e9 + p.z * 1e6 + (p.x + l) * 1e3 + p.y
+          : opt.score === 1 ? p.x * 1e6 + p.z * 1e3 + p.y + l * 1e-3
+          : opt.score === 2 ? p.z * 1e9 + (p.x + l) * 1e3 + p.y
+          : (p.x + l) * 1e6 + p.z * 1e3 + p.y;
         if (best && score >= best.score) continue;
         const b = { x: p.x, y: p.y, z: p.z, l, w, h };
         if (collides(b, boxes)) continue;
@@ -413,6 +417,41 @@ function sortUnits(units, cmp) {
     cmp(a, b) || a.typeIndex - b.typeIndex);
 }
 
+/** Bộ sinh số ngẫu nhiên có hạt giống (mulberry32) */
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+/** Một cách thử của Tìm kỹ: thứ tự mặt hàng ngẫu nhiên / gần theo 1 chiến lược / xen kẽ từng nhóm kiện + cách chấm điểm chỗ đặt */
+function deepVariant(rnd, types, units) {
+  const names = Object.keys(STRATEGIES), kind = Math.floor(rnd() * 3);
+  const rank = {};
+  if (kind === 0) types.forEach(t => { rank[t] = rnd(); }); // thứ tự mặt hàng ngẫu nhiên
+  else { // gần theo 1 chiến lược, xáo nhẹ
+    const sc = STRATEGIES[names[Math.floor(rnd() * names.length)]], one = {};
+    for (const u of units) if (!one[u.typeIndex]) one[u.typeIndex] = u;
+    [...types].sort((a, b) => sc(one[a], one[b])).forEach((t, i) => { rank[t] = i + (rnd() - 0.5) * 2.5; });
+  }
+  let cmp = (a, b) => rank[a.typeIndex] - rank[b.typeIndex] || a.seq - b.seq;
+  if (kind === 2) { // xen kẽ: chia mỗi mặt hàng thành từng nhóm nhỏ rồi trộn các nhóm
+    const chunk = 1 + Math.floor(rnd() * 12), key = new Map();
+    for (const u of units) key.set(u, Math.floor((u.seq - 1) / chunk) + rank[u.typeIndex] / 100 + rnd() * 0.5);
+    cmp = (a, b) => key.get(a) - key.get(b);
+  }
+  const r = rnd();
+  return { cmp, score: r < 0.55 ? 0 : r < 0.8 ? 1 : 2 };
+}
+/** Số khe hở > 2 cm giữa 2 kiện kề nhau (theo chiều dài / ngang cont) — để so 2 phương án chứa gần bằng nhau */
+export function gapCount(B) {
+  let n = 0;
+  for (const [ax, d, p, q] of [['x', 'l', 'y', 'z'], ['y', 'w', 'x', 'z']]) for (const b of B) {
+    let g = Infinity;
+    for (const o of B) if (o !== b && o[ax] >= b[ax] + b[d] - EPS && overlap1(b[p], b[p] + b[DIM[p]], o[p], o[p] + o[DIM[p]]) && overlap1(b[q], b[q] + b[DIM[q]], o[q], o[q] + o[DIM[q]])) g = Math.min(g, o[ax] - b[ax] - b[d]);
+    if (g > 20 && g < Infinity) n++;
+  }
+  return n;
+}
+
 /**
  * Xếp toàn bộ hàng vào các container.
  * fleet: 1 container (dùng bao nhiêu cũng được) hoặc danh sách [{ spec, qty }] — xếp lần lượt theo thứ tự,
@@ -420,6 +459,21 @@ function sortUnits(units, cmp) {
  * fixed: các container đang có (xếp tay) [{ spec, boxes }] hoặc [boxes] — giữ nguyên kiện, xếp thêm vào trước.
  */
 export function plan(items, fleet, opt = {}, fixed = []) {
+  if (!opt.deep) return planCore(items, fleet, opt, fixed);
+  // 🔍 Tìm kỹ: so cả lô hàng giữa phương án thường và phương án tìm kỹ — chở nhiều m³ hơn → ít cont hơn → ít khe hở hơn
+  opt.onProgress?.('Tìm kỹ — đang tính phương án thường để so sánh…');
+  const a = planCore(items, fleet, { ...opt, deep: false }, fixed);
+  const b = planCore(items, fleet, opt, fixed);
+  const vol = r => r.containers.reduce((s, c) => s + c.boxes.reduce((t, x) => t + x.l * x.w * x.h, 0), 0);
+  const va = vol(a), vb = vol(b);
+  let pick;
+  if (Math.abs(va - vb) > 1e6) pick = vb > va ? b : a; // chênh > 0,001 m³
+  else if (a.containers.length !== b.containers.length) pick = b.containers.length < a.containers.length ? b : a;
+  else pick = b.containers.reduce((s, c) => s + gapCount(c.boxes), 0) < a.containers.reduce((s, c) => s + gapCount(c.boxes), 0) ? b : a;
+  if (pick === a) a.strategy = (a.strategy ? a.strategy + ', ' : '') + 'tìm kỹ: phương án thường vẫn tốt nhất';
+  return pick;
+}
+function planCore(items, fleet, opt = {}, fixed = []) {
   const o = { minSupport: 0.75, maxContainers: 50, strategy: 'auto', corners: true, ...opt };
   const rows = Array.isArray(fleet) ? fleet : [{ spec: fleet, qty: null }];
   const usedQty = rows.map(() => 0);
@@ -448,6 +502,8 @@ export function plan(items, fleet, opt = {}, fixed = []) {
   const containers = [];
   const used = [];
   let emptyStreak = 0;
+  const deepStart = Date.now(); let deepUsed = 0;
+  const deepLeft = () => (o.deepTotal || 30000) - (Date.now() - deepStart);
   for (let idx = 0; (remaining.length || idx < fixedConts.length) && containers.length < maxC; idx++) {
     const fx = fixedConts[idx];
     const spec = fx ? fx.spec : nextSpec();
@@ -458,26 +514,58 @@ export function plan(items, fleet, opt = {}, fixed = []) {
     // Dồn kiện sát lại (như khi đóng hàng thật) rồi xếp tiếp phần hàng còn lại vào chỗ vừa trống ra.
     // Không dồn container có kiện xếp tay (giữ nguyên vị trí người dùng đã đặt).
     const doCompact = !init.length && o.compact !== false;
-    const tighten = (r, name) => {
+    const tighten = (r, cmp, oo = o) => {
       let moved = 0;
       for (let k = 0; k < 4 && r.boxes.length; k++) {
-        let moves = compact(r.boxes, spec, o);
-        const re = reinsert(r.boxes, spec, o); // nhấc kiện trên cùng đặt vào hốc sâu hơn → dồn lại lần nữa
-        if (re) moves += re + compact(r.boxes, spec, o);
+        let moves = compact(r.boxes, spec, oo);
+        const re = reinsert(r.boxes, spec, oo); // nhấc kiện trên cùng đặt vào hốc sâu hơn → dồn lại lần nữa
+        if (re) moves += re + compact(r.boxes, spec, oo);
         moved += moves;
         if (!r.left.length || !moves) break;
-        const r2 = packOne(sortUnits(r.left, STRATEGIES[name]), spec, o, r.boxes);
+        const r2 = packOne(sortUnits(r.left, cmp), spec, oo, r.boxes);
         if (r2.boxes.length <= r.boxes.length) break;
         r = r2;
       }
       if (moved) r.boxes = sequence(r.boxes);
       return r;
     };
+    const cands = [];
     for (const name of names) {
       const r = packOne(sortUnits(remaining, STRATEGIES[name]), spec, o, init);
-      if (!best || volOf(r) > volOf(best)) { best = r; bestName = name; }
+      cands.push({ r, cmp: STRATEGIES[name], oo: o, name });
     }
-    if (doCompact) best = tighten(best, bestName);
+    // 🔍 Tìm kỹ: trong thời gian cho phép, thử thêm nhiều thứ tự kiện / cách chấm điểm chỗ đặt (ngẫu nhiên có hạt giống cố định
+    // → cùng dữ liệu cho cùng kết quả), giữ vài phương án chứa nhiều nhất để dồn kiện rồi chọn
+    // cont đã chứa hết phần hàng còn lại thì không cần tìm thêm
+    if (o.deep && !init.length && deepLeft() > 0 && cands.every(c => c.r.left.length)) {
+      const rnd = rng(9173 + idx * 7919), types = [...new Set(remaining.map(u => u.typeIndex))];
+      const until = Date.now() + Math.min(o.deepMs || 8000, deepLeft());
+      let tries = 0;
+      while (Date.now() < until && tries < (o.deepMax || 2000)) {
+        tries++;
+        const v = deepVariant(rnd, types, remaining);
+        const oo = v.score ? { ...o, score: v.score } : o;
+        cands.push({ r: packOne(sortUnits(remaining, v.cmp), spec, oo, init), cmp: v.cmp, oo, name: 'tìm kỹ' });
+        if (o.onProgress && tries % 10 === 0) o.onProgress(`Tìm kỹ — cont #${containers.length + 1}: đã thử ${tries + names.length} phương án`);
+      }
+      deepUsed += tries;
+    }
+    // phương án tốt nhất của cách thường (5 chiến lược) luôn được đem dồn + so → Tìm kỹ không bao giờ kém hơn cách thường
+    const base = cands.slice(0, names.length).reduce((m, c) => volOf(c.r) > volOf(m.r) ? c : m);
+    cands.sort((a, b) => volOf(b.r) - volOf(a.r));
+    if (doCompact) {
+      // dồn kiện cho vài phương án đứng đầu (khác nhau), chọn chứa nhiều nhất; gần bằng nhau (±0,5%) thì chọn ít khe hở hơn
+      const top = [base];
+      for (const c of cands) { if (top.length >= (o.deep ? 4 : 1)) break; if (!top.some(t => Math.abs(volOf(t.r) - volOf(c.r)) < 1 && t.r.boxes.length === c.r.boxes.length)) top.push(c); }
+      let pick = null;
+      for (const c of top) {
+        if (o.onProgress && o.deep) o.onProgress(`Tìm kỹ — cont #${containers.length + 1}: dồn kiện phương án ${top.indexOf(c) + 1}/${top.length}`);
+        const r = tighten(c.r, c.cmp, c.oo), v = volOf(r);
+        const tol = o.deep ? 0.005 : 0.002;
+        if (!pick || v > pick.v * (1 + tol) || (v > pick.v * (1 - tol) && (pick.g ??= gapCount(pick.r.boxes)) > gapCount(r.boxes))) pick = { r, v, name: c.name };
+      }
+      best = pick.r; bestName = pick.name;
+    } else { best = cands[0].r; bestName = cands[0].name; }
     best.spec = spec;
     if (!best.boxes.length) {
       // loại cont này không chứa được kiện nào còn lại — thử loại kế tiếp (tối đa vài lần để tránh lặp vô hạn)
@@ -489,6 +577,7 @@ export function plan(items, fleet, opt = {}, fixed = []) {
     if (best.boxes.length > init.length) used.push(bestName);
     remaining = best.left;
   }
+  if (deepUsed) used.push(`đã thử ${deepUsed + names.length * containers.length} phương án`);
   return { strategy: [...new Set(used)].join(', '), containers, unplaced: remaining, container: rows[0].spec, totalUnits: expand(items).length };
 }
 
