@@ -310,6 +310,50 @@ export function reinsert(boxes, C, opt = {}) {
   return n;
 }
 
+/** Hạ kiện xuống hốc: kiện trên cùng (không có gì đè) được chuyển xuống chỗ trống THẤP HƠN — đủ các hướng xoay cho phép,
+ *  đủ đỡ, không làm khối hàng dài thêm về phía cửa. Lấp rãnh / hốc giữa các chồng; chỗ trống dồn lên trên cùng. Trả về số kiện đã dời. */
+export function dropDown(boxes, C, opt = {}) {
+  const minSupport = opt.minSupport ?? 0.75;
+  const gp = gapOf(C) || { front: 0, side: 0, door: 0, top: 0 };
+  const X0 = gp.front, Y0 = gp.side, X1 = C.l - gp.door, Y1 = C.w - gp.side, Z1 = C.h - gp.top;
+  const blocks = opt.corners === false ? [] : cornerBlocks(C);
+  const useLoad = boxes.some(b => b.unit.maxLoad > 0);
+  const on = (a, b) => Math.abs(a.z - (b.z + b.h)) <= EPS && overlap1(a.x, a.x + a.l, b.x, b.x + b.l) && overlap1(a.y, a.y + a.w, b.y, b.y + b.w);
+  const end = Math.max(0, ...boxes.map(b => b.x + b.l)); // không kéo dài khối hàng
+  let n = 0;
+  for (const b of [...boxes].sort((a, c) => c.z - a.z)) {
+    if (b.z < 1 || boxes.some(a => a !== b && on(a, b))) continue;
+    const rest = boxes.filter(o => o !== b), obst = rest.concat(blocks);
+    if (useLoad) computeLoads(rest);
+    const seen = new Set(), P = [];
+    const add = p => { if (p.z >= b.z - 1) return; const k = `${Math.round(p.x)}|${Math.round(p.y)}|${Math.round(p.z)}`; if (!seen.has(k)) { seen.add(k); P.push(p); } };
+    for (const o of rest) { add({ x: o.x + o.l, y: o.y, z: o.z }); add({ x: o.x, y: o.y + o.w, z: o.z }); add({ x: o.x, y: o.y, z: o.z + o.h });
+      add({ x: o.x + o.l, y: Y0, z: o.z }); add({ x: o.x, y: Y0, z: o.z + o.h }); add({ x: o.x + o.l - b.l, y: o.y + o.w, z: o.z }); add({ x: o.x, y: o.y - b.w, z: o.z + o.h }); }
+    P.sort((a, c) => a.z - c.z || a.x - c.x || a.y - c.y);
+    let best = null;
+    for (const p0 of P) {
+      if (best && p0.z > best.nb.z + EPS) break; // điểm sau cao hơn chỗ đã tìm được
+      for (const [l, w, h] of orientations(b.unit)) {
+        const p = { x: p0.x, y: p0.y, z: 0 };
+        if (p.x < X0 - EPS || p.y < Y0 - EPS || p.x + l > Math.min(X1, end) + EPS || p.y + w > Y1 + EPS) continue;
+        for (const o of rest) if (o.z + o.h <= p0.z + EPS && overlap1(p.x, p.x + l, o.x, o.x + o.l) && overlap1(p.y, p.y + w, o.y, o.y + o.w)) p.z = Math.max(p.z, o.z + o.h);
+        if (p.z >= b.z - 1 || p.z + h > Z1 + EPS) continue;
+        const s = p.z * 1e6 + (p.x + l) * 1e-3 + p.y * 1e-9;
+        if (best && s >= best.s) continue;
+        const nb = { x: p.x, y: p.y, z: p.z, l, w, h };
+        if (collides(nb, obst)) continue;
+        if (!supportOf(nb, rest, minSupport, b.unit)) continue;
+        best = { s, nb };
+      }
+    }
+    if (!best) continue;
+    Object.assign(b, best.nb);
+    n++;
+  }
+  computeLoads(boxes);
+  return n;
+}
+
 /** Thứ tự đóng hàng: kiện đỡ luôn trước kiện nằm trên; còn lại ưu tiên trong cùng (x nhỏ), thấp, sát vách trái. Trả về mảng mới, đánh lại step */
 export function sequence(boxes) {
   const sup = boxes.map(b => boxes.filter(o => o !== b && Math.abs(o.z + o.h - b.z) <= EPS &&
@@ -520,6 +564,14 @@ function planCore(items, fleet, opt = {}, fixed = []) {
         let moves = compact(r.boxes, spec, oo);
         const re = reinsert(r.boxes, spec, oo); // nhấc kiện trên cùng đặt vào hốc sâu hơn → dồn lại lần nữa
         if (re) moves += re + compact(r.boxes, spec, oo);
+        // hạ kiện trên cùng xuống hốc thấp hơn → dồn lại; nhiều khe hở hơn thì hoàn lại vị trí cũ
+        const g0 = gapCount(r.boxes), snap = r.boxes.map(b => [b.x, b.y, b.z, b.l, b.w, b.h]);
+        const dn = dropDown(r.boxes, spec, oo);
+        if (dn) {
+          const m2 = compact(r.boxes, spec, oo);
+          if (gapCount(r.boxes) > g0) { r.boxes.forEach((b, i) => { [b.x, b.y, b.z, b.l, b.w, b.h] = snap[i]; }); computeLoads(r.boxes); }
+          else moves += dn + m2;
+        }
         moved += moves;
         if (!r.left.length || !moves) break;
         const r2 = packOne(sortUnits(r.left, cmp), spec, oo, r.boxes);
