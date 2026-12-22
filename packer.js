@@ -502,20 +502,45 @@ export function gapCount(B) {
  *        qty = null/0 nghĩa là không giới hạn số lượng loại đó.
  * fixed: các container đang có (xếp tay) [{ spec, boxes }] hoặc [boxes] — giữ nguyên kiện, xếp thêm vào trước.
  */
-export function plan(items, fleet, opt = {}, fixed = []) {
-  if (!opt.deep) return planCore(items, fleet, opt, fixed);
-  // 🔍 Tìm kỹ: so cả lô hàng giữa phương án thường và phương án tìm kỹ — chở nhiều m³ hơn → ít cont hơn → ít khe hở hơn
-  opt.onProgress?.('Tìm kỹ — đang tính phương án thường để so sánh…');
-  const a = planCore(items, fleet, { ...opt, deep: false }, fixed);
-  const b = planCore(items, fleet, opt, fixed);
+/**
+ * Thứ tự mục tiêu khi chọn giữa các phương án của cả lô hàng:
+ *   1. đủ hàng — ít kiện chưa xếp nhất (đủ set: worker.solve lo riêng);  2. ít container nhất;
+ *   3. chở nhiều m³ hơn;  4. ít khe hở hơn.
+ * Trả về true nếu phương án a tốt hơn b.
+ */
+export function betterPlan(a, b) {
+  if (a.unplaced.length !== b.unplaced.length) return a.unplaced.length < b.unplaced.length;
+  if (a.containers.length !== b.containers.length) return a.containers.length < b.containers.length;
   const vol = r => r.containers.reduce((s, c) => s + c.boxes.reduce((t, x) => t + x.l * x.w * x.h, 0), 0);
   const va = vol(a), vb = vol(b);
-  let pick;
-  if (Math.abs(va - vb) > 1e6) pick = vb > va ? b : a; // chênh > 0,001 m³
-  else if (a.containers.length !== b.containers.length) pick = b.containers.length < a.containers.length ? b : a;
-  else pick = b.containers.reduce((s, c) => s + gapCount(c.boxes), 0) < a.containers.reduce((s, c) => s + gapCount(c.boxes), 0) ? b : a;
-  if (pick === a) a.strategy = (a.strategy ? a.strategy + ', ' : '') + 'tìm kỹ: phương án thường vẫn tốt nhất';
-  return pick;
+  if (Math.abs(va - vb) > 1e6) return va > vb; // chênh > 0,001 m³
+  const g = r => r.gaps ??= r.containers.reduce((s, c) => s + gapCount(c.boxes), 0);
+  return g(a) < g(b);
+}
+/** Hết số container cho phép (số lượng từng loại cont / số cont tối đa) */
+function atLimit(r, fleet, opt) {
+  const rows = Array.isArray(fleet) ? fleet : [{ spec: fleet, qty: null }];
+  if (r.containers.length >= (opt.maxContainers || 50)) return true;
+  return rows.every(x => x.qty > 0) && r.containers.length >= rows.reduce((s, x) => s + x.qty, 0);
+}
+export function plan(items, fleet, opt = {}, fixed = []) {
+  let best;
+  if (!opt.deep) best = planCore(items, fleet, opt, fixed);
+  else {
+    // 🔍 Tìm kỹ: so cả lô hàng giữa phương án thường và phương án tìm kỹ theo thứ tự mục tiêu (betterPlan)
+    opt.onProgress?.('Tìm kỹ — đang tính phương án thường để so sánh…');
+    const a = planCore(items, fleet, { ...opt, deep: false }, fixed);
+    const b = planCore(items, fleet, opt, fixed);
+    best = betterPlan(b, a) ? b : a;
+    if (best === a) a.strategy = (a.strategy ? a.strategy + ', ' : '') + 'tìm kỹ: phương án thường vẫn tốt nhất';
+  }
+  // Còn kiện chưa xếp vì đã hết số cont cho phép → thử cách chọn "mỗi cont xếp được nhiều kiện nhất" (mục tiêu 1: đủ hàng)
+  if (best.unplaced.length && !opt.stopOnFail && atLimit(best, fleet, opt)) {
+    opt.onProgress?.('Còn kiện chưa xếp — thử phương án ưu tiên đủ số kiện…');
+    const c = planCore(items, fleet, { ...opt, deep: false, pick: 'count' }, fixed);
+    if (betterPlan(c, best)) { c.strategy = (c.strategy ? c.strategy + ', ' : '') + 'ưu tiên đủ số kiện'; best = c; }
+  }
+  return best;
 }
 function planCore(items, fleet, opt = {}, fixed = []) {
   const o = { minSupport: 0.75, maxContainers: 50, strategy: 'auto', corners: true, ...opt };
@@ -540,6 +565,8 @@ function planCore(items, fleet, opt = {}, fixed = []) {
   const all = expand(items).filter(u => !(placed[u.typeIndex] > 0 && placed[u.typeIndex]--));
   const names = o.strategy === 'auto' ? Object.keys(STRATEGIES) : [o.strategy];
   const volOf = r => r.boxes.reduce((t, b) => t + b.l * b.w * b.h, 0);
+  // pick 'count': mỗi cont chọn phương án nhiều kiện nhất (rồi mới tới m³); mặc định: nhiều m³ nhất (đầy cont → ít cont)
+  const keyOf = o.pick === 'count' ? r => r.boxes.length * 1e12 + volOf(r) : volOf;
   const maxC = Math.max(o.maxContainers, fixedConts.length);
   // Mỗi container: thử mọi chiến lược trên phần hàng còn lại, chọn phương án xếp được nhiều thể tích nhất
   let remaining = all;
@@ -603,8 +630,8 @@ function planCore(items, fleet, opt = {}, fixed = []) {
       deepUsed += tries;
     }
     // phương án tốt nhất của cách thường (5 chiến lược) luôn được đem dồn + so → Tìm kỹ không bao giờ kém hơn cách thường
-    const base = cands.slice(0, names.length).reduce((m, c) => volOf(c.r) > volOf(m.r) ? c : m);
-    cands.sort((a, b) => volOf(b.r) - volOf(a.r));
+    const base = cands.slice(0, names.length).reduce((m, c) => keyOf(c.r) > keyOf(m.r) ? c : m);
+    cands.sort((a, b) => keyOf(b.r) - keyOf(a.r));
     if (doCompact) {
       // dồn kiện cho vài phương án đứng đầu (khác nhau), chọn chứa nhiều nhất; gần bằng nhau (±0,5%) thì chọn ít khe hở hơn
       const top = [base];
@@ -614,6 +641,7 @@ function planCore(items, fleet, opt = {}, fixed = []) {
         if (o.onProgress && o.deep) o.onProgress(`Tìm kỹ — cont #${containers.length + 1}: dồn kiện phương án ${top.indexOf(c) + 1}/${top.length}`);
         const r = tighten(c.r, c.cmp, c.oo), v = volOf(r);
         const tol = o.deep ? 0.005 : 0.002;
+        if (o.pick === 'count' && pick && r.boxes.length !== pick.r.boxes.length) { if (r.boxes.length > pick.r.boxes.length) pick = { r, v, name: c.name }; continue; }
         if (!pick || v > pick.v * (1 + tol) || (v > pick.v * (1 - tol) && (pick.g ??= gapCount(pick.r.boxes)) > gapCount(r.boxes))) pick = { r, v, name: c.name };
       }
       best = pick.r; bestName = pick.name;
