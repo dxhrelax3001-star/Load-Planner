@@ -67,7 +67,7 @@ const STORE = 'loadplanner.project.v1';
 const sample = () => ({
   name: 'Dự án mẫu',
   container: { preset: '40hc', l: 11950, w: 2340, h: 2680, kg: 28690 },
-  opt: { support: 75, strategy: 'auto', maxC: 50 },
+  opt: { support: 60, strategy: 'auto', maxC: 50, sup60: true },
   items: [
     { name: 'Tủ áo 2 cánh (thùng 1/2)', l: 1850, w: 620, h: 320, weight: 48, qty: 40, rotate: 'all', stackable: true, maxLoad: 0, floorOnly: false, priority: 1, color: COLORS[0] },
     { name: 'Bàn ăn mặt gỗ', l: 1650, w: 950, h: 180, weight: 36, qty: 30, rotate: 'upright', stackable: true, maxLoad: 0, floorOnly: false, priority: 1, color: COLORS[1] },
@@ -165,6 +165,7 @@ $('#btnAddFleet').onclick = () => {
 function initContainer() {
   renderFleet();
   const o = project.opt;
+  if (!o.sup60) { if (+o.support === 75 || !o.support) o.support = 60; o.sup60 = true; } // 22/12/2026: mặc định đỡ 75% → 60% (dồn kiện sát hơn); dự án cũ để 75% được chuyển 1 lần
   $('#oSupport').value = o.support; $('#oStrategy').value = o.strategy; $('#oMaxC').value = o.maxC;
   $('#oSupport').oninput = e => { o.support = +e.target.value; save(); markStale('tuỳ chọn'); };
   $('#oStrategy').onchange = e => { o.strategy = e.target.value; save(); markStale('tuỳ chọn'); };
@@ -701,7 +702,7 @@ function runPlan(fixed) {
   };
   worker.onerror = e => { $('#busy').hidden = true; $('#btnRun').disabled = false; toast('Lỗi: ' + e.message, 5000); done({ ok: false, error: e.message }); };
   worker.postMessage({ items, fleet,
-    opt: { minSupport: (project.opt.support || 75) / 100, strategy: project.opt.strategy, maxContainers: project.opt.maxC || 50,
+    opt: { minSupport: (project.opt.support || 60) / 100, strategy: project.opt.strategy, maxContainers: project.opt.maxC || 50,
       pallet: !fixed && project.opt.pallet?.on && +project.opt.pallet.l > 0 && +project.opt.pallet.w > 0 ? project.opt.pallet : null },
     fixed: fixed ? result.containers.map(c => ({ spec: specOf(c), boxes: c.boxes.map(b => ({ x: b.x, y: b.y, z: b.z, l: b.l, w: b.w, h: b.h, t: b.t, step: b.step })) })) : [] });
   return promise;
@@ -802,7 +803,7 @@ function showResult() {
 const CAP_MAX = 999;
 let capWorker = null, capTimer = null;
 function capSig(R) {
-  return (project.opt.support || 75) + '#' + R.items.map(it => `${it.l}x${it.w}x${it.h}/${it.weight}/${it.qty}/${it.rotate}/${it.stackable}/${it.maxLoad}/${it.floorOnly}`).join(';')
+  return (project.opt.support || 60) + '#' + R.items.map(it => `${it.l}x${it.w}x${it.h}/${it.weight}/${it.qty}/${it.rotate}/${it.stackable}/${it.maxLoad}/${it.floorOnly}`).join(';')
     + '#' + R.containers.map(c => { const C = specOf(c); return `${C.l}x${C.w}x${C.h}/${C.maxWeight}/${JSON.stringify(C.gap || '')}:` + c.boxes.map(b => `${b.t},${Math.round(b.x)},${Math.round(b.y)},${Math.round(b.z)},${Math.round(b.l)},${Math.round(b.w)},${Math.round(b.h)}`).join(' '); }).join('|');
 }
 function renderCapacity(R) {
@@ -828,7 +829,7 @@ function showCapacity(R) {
     w.onmessage = e => done(e.data);
     w.onerror = e => { console.warn(e.message); done(null); };
     w.postMessage({ mode: 'capacity', items: R.items, cap: CAP_MAX,
-      opt: { minSupport: (project.opt.support || 75) / 100 },
+      opt: { minSupport: (project.opt.support || 60) / 100 },
       conts: R.containers.map(c => ({ spec: specOf(c), boxes: c.boxes.map(b => ({ x: b.x, y: b.y, z: b.z, l: b.l, w: b.w, h: b.h, t: b.t, step: b.step })) })) });
   }, 300);
 }
@@ -1687,7 +1688,7 @@ function callWorker(msg) {
   });
 }
 const palPayload = () => result.containers.map(c => ({ grp: c.spec.grp || 'A', spec: { ...c.spec.pal }, boxes: c.boxes.map(b => ({ x: b.x, y: b.y, z: b.z, l: b.l, w: b.w, h: b.h, t: b.t })) }));
-const workerOpt = () => ({ minSupport: (project.opt.support || 75) / 100, strategy: project.opt.strategy, maxContainers: project.opt.maxC || 50, pallet: palOpt() });
+const workerOpt = () => ({ minSupport: (project.opt.support || 60) / 100, strategy: project.opt.strategy, maxContainers: project.opt.maxC || 50, pallet: palOpt() });
 /** ⚡ trong xếp tay pallet: máy gom phần kiện còn lại lên các pallet đang có (đúng nhóm), thêm pallet mới khi cần */
 async function palFill() {
   if (!remainingByType().some((n, t) => n > 0 && !result.items[t].noPallet)) return toast('Không còn kiện nào cần lên pallet (kiện cột Pallet = Rời sẽ xếp rời khi Áp dụng).', 4000);
@@ -1764,7 +1765,7 @@ $('#peExit').onclick = () => { if (manual.undo.length && !confirm('Thoát xếp 
 const SNAP = 80; // mm — hít vào vách / cạnh kiện khác
 const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const curC = () => result?.containers[current];
-const minSup = () => (project.opt.support || 75) / 100;
+const minSup = () => (project.opt.support || 60) / 100;
 const colorOf = t => project.items[t]?.color || result.items[t].color;
 let ghost = null, lastMove = null, downAt = null;
 
