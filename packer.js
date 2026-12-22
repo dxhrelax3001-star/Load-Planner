@@ -157,6 +157,77 @@ function packOne(units, C, opt, initial = []) {
   return { boxes: nBlocks ? boxes.filter(b => !b.corner) : boxes, left, weight };
 }
 
+/** Dồn kiện như khi đóng hàng thật: lặp đẩy từng kiện xuống dưới (-z), vào trong (-x), sát vách trái (-y) tới khi chạm kiện / vách.
+ *  Chỉ dịch khi kiện vẫn đủ đỡ, các kiện đang đè lên nó vẫn đủ đỡ, không vướng gù / thanh cửa / khoảng chừa trống.
+ *  boxes (có .unit) bị sửa trực tiếp. Trả về số lần dịch. */
+const DIM = { x: 'l', y: 'w', z: 'h' }, OTHER = { x: ['y', 'z'], y: ['x', 'z'], z: ['x', 'y'] };
+export function compact(boxes, C, opt = {}) {
+  const minSupport = opt.minSupport ?? 0.75;
+  const gp = gapOf(C) || { front: 0, side: 0 };
+  const low = { x: gp.front, y: gp.side, z: 0 };
+  const blocks = opt.corners === false ? [] : cornerBlocks(C);
+  const on = (a, b) => Math.abs(a.z - (b.z + b.h)) <= EPS && overlap1(a.x, a.x + a.l, b.x, b.x + b.l) && overlap1(a.y, a.y + a.w, b.y, b.y + b.w);
+  const useLoad = boxes.some(b => b.unit.maxLoad > 0);
+  if (!useLoad) boxes.forEach(b => { b.loadOn = 0; });
+  let moves = 0;
+  for (let pass = 0; pass < 10; pass++) {
+    let moved = 0;
+    for (const ax of ['z', 'x', 'y']) {
+      const d = DIM[ax], [p, q] = OTHER[ax];
+      const order = [...boxes].sort((a, b) => a[ax] - b[ax]);
+      for (const b of order) {
+        if (b[ax] - low[ax] < 1) continue;
+        // Nhóm dịch: -z chỉ 1 kiện (không rút kiện đang đỡ chồng); -x / -y đẩy cả chồng = kiện + mọi kiện nằm trên nó (bắc cầu)
+        let grp = [b];
+        if (ax === 'z') { if (boxes.some(a => a !== b && on(a, b))) continue; }
+        else for (let i = 0; i < grp.length; i++) for (const a of boxes) if (!grp.includes(a) && on(a, grp[i])) grp.push(a);
+        if (grp.length > 60) continue;
+        // khoảng dịch = tới vật cản gần nhất (kiện ngoài nhóm + gù / thanh cửa) của bất kỳ kiện nào trong nhóm
+        let s = Infinity;
+        for (const g of grp) {
+          let t = low[ax];
+          for (const o of boxes.concat(blocks)) {
+            if (grp.includes(o) || o[ax] + o[d] > g[ax] + EPS) continue;
+            if (overlap1(g[p], g[p] + g[DIM[p]], o[p], o[p] + o[DIM[p]]) && overlap1(g[q], g[q] + g[DIM[q]], o[q], o[q] + o[DIM[q]])) t = Math.max(t, o[ax] + o[d]);
+          }
+          s = Math.min(s, g[ax] - t);
+        }
+        if (!(s >= 1)) continue;
+        grp.forEach(g => { g[ax] -= s; });
+        if (useLoad) computeLoads(boxes.filter(o => o !== b)); // tải đè cho phép chỉ cần khi có kiện giới hạn tải
+        // mọi kiện trong nhóm vẫn đủ đỡ (kiện trên cùng chồng có thể còn tựa lên kiện ngoài nhóm), kiện ngoài nhóm không bị ảnh hưởng
+        let ok = true;
+        for (const g of grp) if (ok) ok = !!supportOf(g, boxes.filter(o => o !== g), minSupport, g.unit);
+        if (!ok) { grp.forEach(g => { g[ax] += s; }); continue; }
+        moved++;
+      }
+    }
+    moves += moved;
+    if (!moved) break;
+  }
+  computeLoads(boxes);
+  return moves;
+}
+
+/** Thứ tự đóng hàng: kiện đỡ luôn trước kiện nằm trên; còn lại ưu tiên trong cùng (x nhỏ), thấp, sát vách trái. Trả về mảng mới, đánh lại step */
+export function sequence(boxes) {
+  const sup = boxes.map(b => boxes.filter(o => o !== b && Math.abs(o.z + o.h - b.z) <= EPS &&
+    overlap1(b.x, b.x + b.l, o.x, o.x + o.l) && overlap1(b.y, b.y + b.w, o.y, o.y + o.w)));
+  const done = new Set(), out = [];
+  while (out.length < boxes.length) {
+    let best = -1;
+    boxes.forEach((b, i) => {
+      if (done.has(b) || !sup[i].every(s => done.has(s))) return;
+      const k = boxes[best];
+      if (best < 0 || b.x - k.x < -1 || (Math.abs(b.x - k.x) <= 1 && (b.z - k.z < -1 || (Math.abs(b.z - k.z) <= 1 && b.y < k.y)))) best = i;
+    });
+    if (best < 0) { boxes.forEach(b => { if (!done.has(b)) { done.add(b); out.push(b); } }); break; }
+    done.add(boxes[best]); out.push(boxes[best]);
+  }
+  out.forEach((b, i) => { b.step = i + 1; });
+  return out;
+}
+
 /** Sinh điểm cực mới sau khi đặt kiện b */
 function updateEPs(eps, b, boxes, C) {
     const usableL = C.l, usableW = C.w, usableH = C.h;
@@ -287,10 +358,27 @@ export function plan(items, fleet, opt = {}, fixed = []) {
     const init = fx ? fx.boxes : [];
     if (!remaining.length) { containers.push({ boxes: init, left: [], spec }); continue; }
     let best = null, bestName = null;
+    // Dồn kiện sát lại (như khi đóng hàng thật) rồi xếp tiếp phần hàng còn lại vào chỗ vừa trống ra.
+    // Không dồn container có kiện xếp tay (giữ nguyên vị trí người dùng đã đặt).
+    const doCompact = !init.length && o.compact !== false;
+    const tighten = (r, name) => {
+      let moved = 0;
+      for (let k = 0; k < 4 && r.boxes.length; k++) {
+        const moves = compact(r.boxes, spec, o);
+        moved += moves;
+        if (!r.left.length || !moves) break;
+        const r2 = packOne(sortUnits(r.left, STRATEGIES[name]), spec, o, r.boxes);
+        if (r2.boxes.length <= r.boxes.length) break;
+        r = r2;
+      }
+      if (moved) r.boxes = sequence(r.boxes);
+      return r;
+    };
     for (const name of names) {
       const r = packOne(sortUnits(remaining, STRATEGIES[name]), spec, o, init);
       if (!best || volOf(r) > volOf(best)) { best = r; bestName = name; }
     }
+    if (doCompact) best = tighten(best, bestName);
     best.spec = spec;
     if (!best.boxes.length) {
       // loại cont này không chứa được kiện nào còn lại — thử loại kế tiếp (tối đa vài lần để tránh lặp vô hạn)
