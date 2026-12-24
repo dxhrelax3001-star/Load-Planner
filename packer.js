@@ -5,9 +5,15 @@ const EPS = 0.5;
 
 /** Vật cản cố định trong container — kiện không được chiếm chỗ:
  *  - 2 gù 110×110×110 ở 2 góc trên, sát vách trong (x = 0)
- *  - thanh ngang trên khung cửa 100×100, chạy hết chiều rộng (x = L - 100) */
+ *  - thanh ngang trên khung cửa 100×100, chạy hết chiều rộng (x = L - 100)
+ *  Chỉ container mới có; xe tải, sơ mi rơ moóc, pallet, kích thước tuỳ chỉnh thì không. */
 export const CORNER = 110, DOOR_BEAM = 100;
+const CONT_PRESETS = ['20gp', '40gp', '40hc', '45hc', '20rf', '40rf'];
+/** C (dòng phương tiện / spec) có phải container không. C.cont = true: container đã sửa số đo tay (preset thành 'custom').
+ *  Phương án lưu từ bản cũ không ghi preset → coi là container. */
+export const isCont = C => !!C.cont || !C.preset || CONT_PRESETS.includes(C.preset);
 export function cornerBlocks(C) {
+  if (C.noCorners || !isCont(C)) return [];
   const s = CORNER, z = C.h - s, d = DOOR_BEAM;
   return [
     { x: 0, y: 0, z, l: s, w: s, h: s },
@@ -435,7 +441,7 @@ export function canPlace(b, unit, boxes, C, minSupport) {
   const gp = gapOf(C);
   if (gp && (b.x < gp.front - EPS || b.x + b.l > C.l - gp.door + EPS || b.y < gp.side - EPS || b.y + b.w > C.w - gp.side + EPS || b.z + b.h > C.h - gp.top + EPS))
     return 'Nằm trong khoảng chừa trống của cont';
-  if (!C.noCorners && collides(b, cornerBlocks(C))) return 'Vướng gù / thanh cửa container';
+  if (collides(b, cornerBlocks(C))) return 'Vướng gù / thanh cửa container';
   if (collides(b, boxes)) return 'Chồng lấn kiện khác';
   if (b.z > EPS && unit.floorOnly) return 'Kiện này chỉ được đặt trên sàn';
   if (b.z > EPS && unit.smallOnTop) for (const o of boxes)

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { orientations, canPlace, computeLoads, cornerBlocks, gapOf, gapCount } from './packer.js';
+import { orientations, canPlace, computeLoads, cornerBlocks, isCont, gapOf, gapCount } from './packer.js';
 import { exportPdf, exportPalletPdf, palletsOf, loadScript } from './pdf.js';
 const needXLSX = () => loadScript('vendor/xlsx.full.min.js'); // SheetJS 0.18.5 — chỉ tải khi Nhập / Xuất Excel
 
@@ -129,7 +129,7 @@ function ensureFleet() {
   project.container = project.fleet[0];
 }
 const specName = r => (PRESETS.find(p => p.id === r.preset && p.l)?.name) || `Tuỳ chỉnh ${r.l}×${r.w}×${r.h}`;
-const specOfRow = (r, k) => ({ id: `${k}:${r.preset}`, preset: r.preset, name: specName(r), l: +r.l, w: +r.w, h: +r.h, kg: +r.kg || 0, maxWeight: +r.kg || Infinity,
+const specOfRow = (r, k) => ({ id: `${k}:${r.preset}`, preset: r.preset, cont: isCont(r), name: specName(r), l: +r.l, w: +r.w, h: +r.h, kg: +r.kg || 0, maxWeight: +r.kg || Infinity,
   ...(gapOf({ gap: project.opt?.gap }) ? { gap: { ...project.opt.gap } } : {}) });
 function renderFleet() {
   ensureFleet();
@@ -152,9 +152,9 @@ function renderFleet() {
 $('#fleet tbody').addEventListener('change', e => {
   const tr = e.target.closest('tr'); if (!tr) return;
   const r = project.fleet[+tr.dataset.k], f = e.target.dataset.f;
-  if (f === 'preset') { const p = PRESETS.find(x => x.id === e.target.value); r.preset = p.id; if (p.l) Object.assign(r, { l: p.l, w: p.w, h: p.h, kg: p.kg }); }
+  if (f === 'preset') { const p = PRESETS.find(x => x.id === e.target.value); r.preset = p.id; delete r.cont; if (p.l) Object.assign(r, { l: p.l, w: p.w, h: p.h, kg: p.kg }); }
   else if (f === 'qty') r.qty = +e.target.value > 0 ? Math.round(+e.target.value) : null;
-  else { r[f] = +e.target.value; if (f !== 'kg') r.preset = 'custom'; }
+  else { r[f] = +e.target.value; if (f !== 'kg') { if (isCont(r)) r.cont = true; r.preset = 'custom'; } } // sửa số đo của container: vẫn là container (còn gù + thanh cửa)
   save(); renderFleet(); markStale('cont');
 });
 $('#fleet tbody').addEventListener('click', e => {
@@ -1380,9 +1380,9 @@ function buildScene() {
   else { const cap = textSprite(`≤ ${fmt(C.h + +pe.h)} mm`, 0.12, '#8a5a1f'); cap.position.set(L / 2, H + 0.08, 0); shell.add(cap); }
   shell.visible = $('#vWalls').checked;
   group.add(shell);
-  // Gù container (2 góc trên phía trong) + thanh ngang trên khung cửa
+  // Gù container (2 góc trên phía trong) + thanh ngang trên khung cửa — chỉ container, xe tải / pallet / tuỳ chỉnh không có
   const cornerMat = new THREE.MeshLambertMaterial({ color: 0x5b6676 });
-  for (const g of C.noCorners ? [] : cornerBlocks(C)) {
+  for (const g of cornerBlocks(C)) {
     const m = new THREE.Mesh(unitBox, cornerMat);
     m.scale.set(g.l / 1000, g.h / 1000, g.w / 1000);
     m.position.set((g.x + g.l / 2) / 1000, (g.z + g.h / 2) / 1000, (g.y + g.w / 2) / 1000);
