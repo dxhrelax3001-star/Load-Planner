@@ -78,6 +78,7 @@ const sample = () => ({
 });
 
 let project = load() || sample();
+oneCont(project); // mở web: số lượng mỗi loại cont luôn về 1
 COLORS = (PALETTES[project.palette] || PALETTES[DEF_PALETTE]).c;
 let result = null;      // kết quả tính toán
 let current = 0;        // container đang xem
@@ -116,9 +117,11 @@ function download(name, blob) { const a = document.createElement('a'); a.href = 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 /* ================== Container ================== */
+/** Đặt số lượng mọi loại cont của dự án p về 1 (mặc định khi mở web / tạo dự án mới) */
+function oneCont(p) { if (Array.isArray(p?.fleet)) for (const r of p.fleet) if (r) r.qty = 1; return p; }
 /** Danh sách loại cont + số lượng (project.fleet). project.container luôn = dòng 1 (để tương thích các phần cũ) */
 function ensureFleet() {
-  if (!Array.isArray(project.fleet) || !project.fleet.length) project.fleet = [{ ...project.container, qty: null }];
+  if (!Array.isArray(project.fleet) || !project.fleet.length) project.fleet = [{ ...project.container, qty: 1 }];
   for (const r of project.fleet) {
     const pre = PRESETS.find(p => p.id === r.preset);
     if (pre && pre.l) Object.assign(r, { l: pre.l, w: pre.w, h: pre.h, kg: pre.kg }); // đồng bộ số đo mới nhất
@@ -629,7 +632,7 @@ $('#btnRestore').onclick = () => {
     catch (err) { toast('Không khôi phục được: ' + err.message, 5000); }
   };
 };
-$('#btnNew').onclick = () => newTab({ ...sample(), name: 'Dự án mới', items: [], palette: project.palette, fleet: JSON.parse(JSON.stringify(project.fleet || [])), container: { ...project.container }, opt: { ...project.opt } }, false);
+$('#btnNew').onclick = () => newTab(oneCont({ ...sample(), name: 'Dự án mới', items: [], palette: project.palette, fleet: JSON.parse(JSON.stringify(project.fleet || [])), container: { ...project.container }, opt: { ...project.opt } }), false);
 $('#btnSave').onclick = () => {
   const name = prompt('Tên file dự án:', project.name || 'Du-an-xep-hang'); if (!name) return;
   project.name = name; save(); $('#projName').value = name;
@@ -655,6 +658,9 @@ var ptabs = (() => { // var: save() có thể chạy trước dòng này
   try { const t = JSON.parse(localStorage.getItem(TABS_KEY)); if (t?.list?.length && t.list.some(x => x.id === t.active)) return t; } catch {}
   return { active: 't' + Date.now().toString(36), list: [] };
 })();
+for (const t of ptabs.list) if (t.id !== ptabs.active) try { // mở web: các tab khác cũng về 1 cont
+  const p = JSON.parse(localStorage.getItem(tabKey(t.id))); if (p?.fleet) localStorage.setItem(tabKey(t.id), JSON.stringify(oneCont(p)));
+} catch {}
 if (!ptabs.list.length) ptabs.list.push({ id: ptabs.active, name: project.name || '' });
 const saveTabs = () => { try { localStorage.setItem(TABS_KEY, JSON.stringify(ptabs)); } catch {} };
 /** Số liệu tóm tắt của 1 dự án (dùng cho nhãn tab + bảng so sánh) */
