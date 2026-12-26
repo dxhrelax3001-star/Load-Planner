@@ -11,7 +11,9 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 const PRIVATE = new Set(['.env', 'package.json', 'package-lock.json', 'server.js']);
 
 http.createServer((req, res) => {
-  let p = decodeURIComponent(req.url.split('?')[0]);
+  let p;
+  try { p = decodeURIComponent(req.url.split('?')[0]); } catch (e) { p = '\0'; } // đường dẫn sai kiểu (vd /%) → báo 400, không để máy chủ tắt
+  if (p.includes('\0')) { res.writeHead(400); return res.end('Bad request'); }
   if (p === '/') p = '/index.html';
   // Phông Arial của Windows để nhúng vào PDF (chữ thật, tiếng Việt, sửa được bằng PDF Editor)
   const fm = p.match(/^\/fonts\/(arial|arialbd|ariali|arialbi)\.ttf$/i);
@@ -22,6 +24,8 @@ http.createServer((req, res) => {
     });
   }
   const file = path.join(ROOT, p);
+  // không cho tải thư mục / file ẩn (.git, .github…), kể cả tên ngắn của Windows (GIT~1) và luồng phụ NTFS (:)
+  if (path.relative(ROOT, file).split(path.sep).some(s => /^\.|[~:]/.test(s))) { res.writeHead(404); return res.end('Not found'); }
   if (!file.startsWith(ROOT) || PRIVATE.has(path.basename(file)) || /\.(cmd|bat|vbs|log)$/i.test(file)
     || file.includes(`${path.sep}node_modules${path.sep}`) || file.includes(`${path.sep}logs${path.sep}`)) { res.writeHead(403); return res.end(); }
   fs.stat(file, (err, st) => {
